@@ -279,8 +279,21 @@ function ChargingSourceSplit({ activities }: { activities?: Activity[] }) {
             {loc('chargingSources') ?? 'Charging Source Split'}
           </span>
         </div>
-        <div style={{ fontSize: 10, fontFamily: "'JetBrains Mono',monospace", fontWeight: 700, color: '#3ecf8e', background: 'rgba(62,207,142,0.12)', border: '1px solid rgba(62,207,142,0.25)', padding: '1px 6px', borderRadius: 5 }}>
-          ⚡ {freePct.toFixed(1)}% Free Energy
+        <div style={{
+          fontSize: 10,
+          fontFamily: "'JetBrains Mono',monospace",
+          fontWeight: 600,
+          color: 'var(--text-strong)',
+          background: 'var(--chip)',
+          border: '1px solid var(--border)',
+          padding: '2px 7px',
+          borderRadius: 6,
+          display: 'flex',
+          alignItems: 'center',
+          gap: 4
+        }}>
+          <span style={{ color: '#3ecf8e', fontSize: 10 }}>⚡</span>
+          <span>{freePct.toFixed(1)}% Free Energy</span>
         </div>
       </div>
 
@@ -656,28 +669,31 @@ export default function KpiGrid({ summary, lifetimeSummary, economics, units, la
 
           {/* ICE Baseline Selector (Compact, Saloon, SUV) */}
           <div style={{ display: 'flex', gap: 6, marginBottom: 12 }}>
-            {(['compact', 'saloon', 'suv'] as const).map((b) => (
-              <button
-                key={b}
-                onClick={() => setBaseline(b)}
-                style={{
-                  flex: 1,
-                  padding: '6px 8px',
-                  borderRadius: 8,
-                  fontSize: 11,
-                  fontFamily: "'JetBrains Mono',monospace",
-                  fontWeight: baseline === b ? 700 : 500,
-                  border: baseline === b ? '1px solid #3ecf8e' : '1px solid var(--border)',
-                  background: baseline === b ? 'rgba(62,207,142,0.15)' : 'var(--chip)',
-                  color: baseline === b ? '#3ecf8e' : 'var(--muted)',
-                  cursor: 'pointer',
-                  transition: 'all 0.15s ease',
-                  textAlign: 'center',
-                }}
-              >
-                {baselines[b]}L {b === 'saloon' ? '★ Saloon' : b === 'compact' ? 'Compact' : 'SUV'}
-              </button>
-            ))}
+            {(['compact', 'saloon', 'suv'] as const).map((b) => {
+              const active = baseline === b
+              return (
+                <button
+                  key={b}
+                  onClick={() => setBaseline(b)}
+                  style={{
+                    flex: 1,
+                    padding: '6px 8px',
+                    borderRadius: 8,
+                    fontSize: 11,
+                    fontFamily: "'JetBrains Mono',monospace",
+                    fontWeight: active ? 600 : 500,
+                    border: active ? '1px solid var(--border-type-active)' : '1px solid var(--border-chip)',
+                    background: active ? 'var(--type-active)' : 'transparent',
+                    color: active ? 'var(--type-active-text)' : 'var(--muted-2)',
+                    cursor: 'pointer',
+                    transition: 'all 0.15s ease',
+                    textAlign: 'center',
+                  }}
+                >
+                  {baselines[b]}L {b === 'saloon' ? '★ Saloon' : b === 'compact' ? 'Compact' : 'SUV'}
+                </button>
+              )
+            })}
           </div>
 
           {/* Running Cost Comparison Bar */}
@@ -811,61 +827,85 @@ export default function KpiGrid({ summary, lifetimeSummary, economics, units, la
               onClick={() => setInsightTab('sources')}
               style={{
                 flex: 1,
+                display: 'inline-flex',
+                alignItems: 'center',
+                justifyContent: 'center',
+                gap: 5,
                 padding: '4px 6px',
                 fontSize: 10,
-                fontWeight: insightTab === 'sources' ? 700 : 500,
+                fontWeight: insightTab === 'sources' ? 600 : 500,
                 borderRadius: 6,
-                border: 'none',
-                background: insightTab === 'sources' ? 'var(--card)' : 'transparent',
-                color: insightTab === 'sources' ? '#3ecf8e' : 'var(--muted)',
+                border: insightTab === 'sources' ? '1px solid var(--border-type-active)' : '1px solid transparent',
+                background: insightTab === 'sources' ? 'var(--type-active)' : 'transparent',
+                color: insightTab === 'sources' ? 'var(--type-active-text)' : 'var(--muted-2)',
                 cursor: 'pointer',
-                boxShadow: insightTab === 'sources' ? '0 1px 3px rgba(0,0,0,0.2)' : 'none',
+                boxShadow: insightTab === 'sources' ? '0 1px 3px rgba(0,0,0,0.25)' : 'none',
                 transition: 'all 0.15s ease',
                 textAlign: 'center',
                 whiteSpace: 'nowrap',
               }}
             >
-              ☀️ Solar & Sources
+              <svg width="11" height="11" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" style={{ opacity: insightTab === 'sources' ? 1 : 0.65 }}>
+                <circle cx="8" cy="8" r="3.2" />
+                <path d="M8 1.5v1.8M8 12.7v1.8M1.5 8h1.8M12.7 8h1.8M3.4 3.4l1.3 1.3M11.3 11.3l1.3 1.3M3.4 12.6l1.3-1.3M11.3 4.7l1.3-1.3" />
+              </svg>
+              <span>Solar & Sources</span>
             </button>
             <button
               onClick={() => setInsightTab('scatter')}
               style={{
                 flex: 1,
+                display: 'inline-flex',
+                alignItems: 'center',
+                justifyContent: 'center',
+                gap: 5,
                 padding: '4px 6px',
                 fontSize: 10,
-                fontWeight: insightTab === 'scatter' ? 700 : 500,
+                fontWeight: insightTab === 'scatter' ? 600 : 500,
                 borderRadius: 6,
-                border: 'none',
-                background: insightTab === 'scatter' ? 'var(--card)' : 'transparent',
-                color: insightTab === 'scatter' ? '#3ecf8e' : 'var(--muted)',
+                border: insightTab === 'scatter' ? '1px solid var(--border-type-active)' : '1px solid transparent',
+                background: insightTab === 'scatter' ? 'var(--type-active)' : 'transparent',
+                color: insightTab === 'scatter' ? 'var(--type-active-text)' : 'var(--muted-2)',
                 cursor: 'pointer',
-                boxShadow: insightTab === 'scatter' ? '0 1px 3px rgba(0,0,0,0.2)' : 'none',
+                boxShadow: insightTab === 'scatter' ? '0 1px 3px rgba(0,0,0,0.25)' : 'none',
                 transition: 'all 0.15s ease',
                 textAlign: 'center',
                 whiteSpace: 'nowrap',
               }}
             >
-              ❄️ Temp vs Wh/km
+              <svg width="11" height="11" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" style={{ opacity: insightTab === 'scatter' ? 1 : 0.65 }}>
+                <path d="M9.5 7.5V3.5a1.5 1.5 0 0 0-3 0v4a3 3 0 1 0 3 0z" />
+                <circle cx="8" cy="11.5" r="1.2" fill="currentColor" />
+              </svg>
+              <span>Temp vs Wh/km</span>
             </button>
             <button
               onClick={() => setInsightTab('coverage')}
               style={{
                 flex: 1,
+                display: 'inline-flex',
+                alignItems: 'center',
+                justifyContent: 'center',
+                gap: 5,
                 padding: '4px 6px',
                 fontSize: 10,
-                fontWeight: insightTab === 'coverage' ? 700 : 500,
+                fontWeight: insightTab === 'coverage' ? 600 : 500,
                 borderRadius: 6,
-                border: 'none',
-                background: insightTab === 'coverage' ? 'var(--card)' : 'transparent',
-                color: insightTab === 'coverage' ? '#3ecf8e' : 'var(--muted)',
+                border: insightTab === 'coverage' ? '1px solid var(--border-type-active)' : '1px solid transparent',
+                background: insightTab === 'coverage' ? 'var(--type-active)' : 'transparent',
+                color: insightTab === 'coverage' ? 'var(--type-active-text)' : 'var(--muted-2)',
                 cursor: 'pointer',
-                boxShadow: insightTab === 'coverage' ? '0 1px 3px rgba(0,0,0,0.2)' : 'none',
+                boxShadow: insightTab === 'coverage' ? '0 1px 3px rgba(0,0,0,0.25)' : 'none',
                 transition: 'all 0.15s ease',
                 textAlign: 'center',
                 whiteSpace: 'nowrap',
               }}
             >
-              📈 Coverage
+              <svg width="11" height="11" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" style={{ opacity: insightTab === 'coverage' ? 1 : 0.65 }}>
+                <path d="M8 1.5l5.5 2.5v4c0 3.5-2.5 6-5.5 7-3-1-5.5-3.5-5.5-7v-4L8 1.5z" />
+                <path d="M6 8l1.5 1.5 3-3" />
+              </svg>
+              <span>Coverage</span>
             </button>
           </div>
 
