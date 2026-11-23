@@ -364,7 +364,7 @@ LIMIT $5`
 				c := math.Round(*cost*100) / 100
 				costVal = &c
 			} else {
-				if category == "home" {
+				if geofence != nil && strings.EqualFold(strings.TrimSpace(*geofence), "home") {
 					costState = "solar"
 					zero := 0.0
 					costVal = &zero
@@ -417,7 +417,10 @@ func classifyCharge(fast bool, geofence, addrName, city *string) (category, titl
 		if c != "" && !strings.Contains(g, c) {
 			title += " — " + c
 		}
-		return "home", title
+		if strings.EqualFold(strings.TrimSpace(g), "home") {
+			return "home", title
+		}
+		return "destination", title
 	default:
 		title = a
 		if title == "" {
