@@ -70,7 +70,6 @@ export default function Header({ cars, carId, onPickCar, range, onPickRange, app
           <span style={{ width: 8, height: 8, borderRadius: '50%', background: '#3ecf8e', boxShadow: '0 0 8px rgba(62,207,142,0.6)' }} />
           <div style={{ lineHeight: 1.15 }}>
             <div style={{ fontSize: 13, fontWeight: 600, color: 'var(--title)' }}>{car?.name || '—'}</div>
-            <div style={{ fontSize: 10, color: 'var(--muted)', fontFamily: "'JetBrains Mono',monospace" }}>{car?.model || ''}</div>
           </div>
           {cars.length > 1 && (
             <svg width="10" height="10" viewBox="0 0 10 10" style={{ marginLeft: 2 }}>
@@ -93,7 +92,6 @@ export default function Header({ cars, carId, onPickCar, range, onPickRange, app
                 <span style={{ width: 7, height: 7, borderRadius: '50%', background: c.id === carId ? '#3ecf8e' : 'var(--border-check)' }} />
                 <div>
                   <div style={{ fontSize: 13, fontWeight: 600, color: 'var(--title)' }}>{c.name || loc('carFallback', { id: c.id })}</div>
-                  <div style={{ fontSize: 10, color: 'var(--muted)', fontFamily: "'JetBrains Mono',monospace" }}>{c.model || ''}</div>
                 </div>
               </div>
             ))}

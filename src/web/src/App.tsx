@@ -231,7 +231,7 @@ export default function App() {
       />
 
       <div style={{ flex: 1, display: 'flex', minHeight: 0 }}>
-        <aside style={{ flex: '0 0 auto', width: 384, background: 'var(--panel)', borderRight: '1px solid var(--border)', display: 'flex', flexDirection: 'column', minHeight: 0 }}>
+        <aside style={{ flex: '0 0 auto', width: 400, background: 'var(--panel)', borderRight: '1px solid var(--border)', display: 'flex', flexDirection: 'column', minHeight: 0 }}>
           <KpiGrid
             summary={summary}
             units={units}

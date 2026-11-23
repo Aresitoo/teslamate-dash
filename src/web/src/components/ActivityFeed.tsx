@@ -137,25 +137,28 @@ export default function ActivityFeed(p: Props) {
                   <div style={{ fontSize: 11, color: 'var(--muted)', fontFamily: "'JetBrains Mono',monospace" }}>{a.sub}</div>
                 </div>
                 <div style={{ textAlign: 'right', flex: '0 0 auto' }}>
-                  <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'flex-end', gap: 6 }}>
-                    <span style={{ fontSize: 13, fontWeight: 600, fontFamily: "'JetBrains Mono',monospace", color: isCharge ? '#3ecf8e' : 'var(--title)' }}>{a.right}</span>
+                  <div style={{ fontSize: 13, fontWeight: 600, fontFamily: "'JetBrains Mono',monospace", color: isCharge ? '#3ecf8e' : 'var(--title)' }}>
+                    {a.right}
+                  </div>
+                  <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'flex-end', gap: 5, marginTop: 2 }}>
                     {isCharge && a.costState && a.costState !== 'unknown' && (
                       <span style={{
-                        fontSize: 10.5,
+                        fontSize: 10,
                         fontWeight: 600,
                         fontFamily: "'JetBrains Mono',monospace",
-                        padding: '1.5px 5.5px',
-                        borderRadius: 5,
+                        padding: '1px 5px',
+                        borderRadius: 4,
                         background: a.costState === 'solar' ? 'rgba(62,207,142,0.15)' : a.costState === 'free' ? 'rgba(125,155,240,0.15)' : 'rgba(255,213,79,0.14)',
                         color: a.costState === 'solar' ? '#3ecf8e' : a.costState === 'free' ? '#7d9bf0' : '#ffd54f',
                         border: `1px solid ${a.costState === 'solar' ? 'rgba(62,207,142,0.25)' : a.costState === 'free' ? 'rgba(125,155,240,0.25)' : 'rgba(255,213,79,0.25)'}`,
                         letterSpacing: '-0.02em',
+                        lineHeight: '13px',
                       }}>
                         {a.costState === 'solar' ? '☀️ Free' : a.costState === 'free' ? loc('free') : `${a.cost?.toFixed(2)} €`}
                       </span>
                     )}
+                    <span style={{ fontSize: 10.5, color: 'var(--muted-3)' }}>{feedDate(a.date)}</span>
                   </div>
-                  <div style={{ fontSize: 10.5, color: 'var(--muted-3)', marginTop: 1 }}>{feedDate(a.date)}</div>
                 </div>
                 <svg width="14" height="14" viewBox="0 0 16 16" style={{ flex: '0 0 auto', opacity: 0.42 }}>
                   <path d="M6 3.5 L10.5 8 L6 12.5" stroke="var(--legend)" strokeWidth="1.5" fill="none" strokeLinecap="round" strokeLinejoin="round" />
