@@ -112,37 +112,37 @@ export default function TripSummary({ acts, units, economics, onClose, onFitRout
         </div>
 
         {/* Row 2: Financial Economics Split into Two Matching Cards */}
-        <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 9, marginBottom: 14 }}>
+        <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8, marginBottom: 14 }}>
           {/* Left Card: Driving Economics */}
-          <div style={{ background: 'var(--card)', border: '1px solid var(--border)', borderRadius: 12, padding: '11px 12px' }}>
-            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 4 }}>
-              <span style={{ fontSize: 9.5, fontWeight: 700, textTransform: 'uppercase', color: 'var(--muted)', letterSpacing: '0.06em' }}>
-                {drives.length > 0 ? 'Driving Cost' : 'Trip Economics'}
+          <div style={{ background: 'var(--card)', border: '1px solid var(--border)', borderRadius: 12, padding: '10px 10px' }}>
+            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 3 }}>
+              <span style={{ fontSize: 9.5, fontWeight: 700, textTransform: 'uppercase', color: 'var(--muted)', letterSpacing: '0.05em' }}>
+                Driving Cost
               </span>
               {drives.length > 0 && distance > 0 && (
-                <span style={{ fontSize: 9.5, fontWeight: 700, color: '#3ecf8e', background: 'rgba(62,207,142,0.15)', padding: '1px 5px', borderRadius: 5 }}>
-                  +{netSaved >= 100 ? fmtInt(Math.round(netSaved)) : netSaved.toFixed(2)} €
+                <span style={{ fontSize: 8.5, fontWeight: 700, color: '#3ecf8e', background: 'rgba(62,207,142,0.15)', padding: '1px 5px', borderRadius: 5, whiteSpace: 'nowrap' }}>
+                  Saved {netSaved.toFixed(2)} €
                 </span>
               )}
             </div>
             <div style={{ fontFamily: "'JetBrains Mono',monospace", fontSize: 15, fontWeight: 700, color: 'var(--text-strong)', marginBottom: 2 }}>
               {drives.length > 0 ? `${tripDriveCost.toFixed(2)} €` : '—'}
             </div>
-            <div style={{ fontSize: 9.5, color: 'var(--muted)', fontFamily: "'JetBrains Mono',monospace" }}>
+            <div style={{ fontSize: 9, color: 'var(--muted)', fontFamily: "'JetBrains Mono',monospace", whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
               {drives.length > 0
-                ? `-${driveEnergy.toFixed(1)} kWh · Gas: ${petrolCost.toFixed(2)} €`
+                ? `-${driveEnergy.toFixed(1)} kWh · Gas ${petrolCost.toFixed(2)} €`
                 : 'No driving in selection'}
             </div>
           </div>
 
           {/* Right Card: Charging Economics */}
-          <div style={{ background: 'var(--card)', border: '1px solid var(--border)', borderRadius: 12, padding: '11px 12px' }}>
-            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 4 }}>
-              <span style={{ fontSize: 9.5, fontWeight: 700, textTransform: 'uppercase', color: 'var(--muted)', letterSpacing: '0.06em' }}>
+          <div style={{ background: 'var(--card)', border: '1px solid var(--border)', borderRadius: 12, padding: '10px 10px' }}>
+            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 3 }}>
+              <span style={{ fontSize: 9.5, fontWeight: 700, textTransform: 'uppercase', color: 'var(--muted)', letterSpacing: '0.05em' }}>
                 Charging Cost
               </span>
               {charges.length > 0 && chargeCost === 0 && (
-                <span style={{ fontSize: 9.5, fontWeight: 700, color: '#3ecf8e', background: 'rgba(62,207,142,0.15)', padding: '1px 5px', borderRadius: 5 }}>
+                <span style={{ fontSize: 8.5, fontWeight: 700, color: '#3ecf8e', background: 'rgba(62,207,142,0.15)', padding: '1px 5px', borderRadius: 5, whiteSpace: 'nowrap' }}>
                   Free
                 </span>
               )}
@@ -150,7 +150,7 @@ export default function TripSummary({ acts, units, economics, onClose, onFitRout
             <div style={{ fontFamily: "'JetBrains Mono',monospace", fontSize: 15, fontWeight: 700, color: chargeCost > 0 ? '#ffd54f' : '#3ecf8e', marginBottom: 2 }}>
               {charges.length > 0 ? (chargeCost > 0 ? `${chargeCost.toFixed(2)} €` : '☀️ 0.00 €') : '—'}
             </div>
-            <div style={{ fontSize: 9.5, color: 'var(--muted)', fontFamily: "'JetBrains Mono',monospace" }}>
+            <div style={{ fontSize: 9, color: 'var(--muted)', fontFamily: "'JetBrains Mono',monospace", whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
               {charges.length > 0
                 ? `+${Math.round(energy)} kWh added · ${charges.length} stop${charges.length === 1 ? '' : 's'}`
                 : 'No charges in selection'}
@@ -231,8 +231,21 @@ export default function TripSummary({ acts, units, economics, onClose, onFitRout
                         {a.socStart}→{a.socEnd}%
                       </div>
                       <div style={{ fontFamily: "'JetBrains Mono',monospace", fontSize: 11.5, fontWeight: 600, color: '#7d9bf0', flex: '0 0 auto' }}>
-                        −{Math.round(a.kWh)} kWh
+                        −{(a.kWh ?? 0) < 1 ? (a.kWh ?? 0).toFixed(1) : Math.round(a.kWh ?? 0)} kWh
                       </div>
+                      <span style={{
+                        fontSize: 10,
+                        fontWeight: 600,
+                        fontFamily: "'JetBrains Mono',monospace",
+                        padding: '1px 5px',
+                        borderRadius: 4,
+                        background: 'rgba(125,155,240,0.14)',
+                        color: '#7d9bf0',
+                        border: '1px solid rgba(125,155,240,0.25)',
+                        flex: '0 0 auto',
+                      }}>
+                        {((a.kWh ?? 0) * fleetRate).toFixed(2)} €
+                      </span>
                     </div>
                   </div>
                 </div>
@@ -272,7 +285,7 @@ export default function TripSummary({ acts, units, economics, onClose, onFitRout
                       {a.socStart}→{a.socEnd}%
                     </div>
                     <div style={{ fontFamily: "'JetBrains Mono',monospace", fontSize: 11.5, fontWeight: 600, color: '#3ecf8e', flex: '0 0 auto' }}>
-                      +{Math.round(a.kWh)} kWh
+                      +{(a.kWh ?? 0) < 1 ? (a.kWh ?? 0).toFixed(1) : Math.round(a.kWh ?? 0)} kWh
                     </div>
                     {a.cost != null && (
                       <span style={{
