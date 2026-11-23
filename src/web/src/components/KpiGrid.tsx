@@ -345,7 +345,7 @@ function ChargingSourceSplit({ activities }: { activities?: Activity[] }) {
               )}
               {/* DC segment */}
               {hDc > 0 && (
-                <rect x={x} y={yDc} width={barW} height={hDc} fill="#f59e0b" opacity={0.9} rx={3}>
+                <rect x={x} y={yDc} width={barW} height={hDc} fill="#ef4444" opacity={0.9} rx={3}>
                   <title>{`${m.month} Supercharger / DC: ${m.dcKwh.toFixed(1)} kWh`}</title>
                 </rect>
               )}
@@ -374,7 +374,7 @@ function ChargingSourceSplit({ activities }: { activities?: Activity[] }) {
           Home Grid
         </span>
         <span style={{ display: 'flex', alignItems: 'center', gap: 4 }}>
-          <span style={{ display: 'inline-block', width: 7, height: 7, borderRadius: '50%', background: '#f59e0b' }} />
+          <span style={{ display: 'inline-block', width: 7, height: 7, borderRadius: '50%', background: '#ef4444' }} />
           DC Fast
         </span>
       </div>
@@ -639,7 +639,7 @@ export default function KpiGrid({ summary, lifetimeSummary, economics, units, la
           <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 10, fontSize: 11 }}>
             <div style={{ display: 'flex', alignItems: 'center', gap: 6, color: 'var(--muted)' }}>
               <span>{loc('gas95')}:</span>
-              <span style={{ fontFamily: "'JetBrains Mono',monospace", fontWeight: 600, color: '#f59e0b' }}>
+              <span style={{ fontFamily: "'JetBrains Mono',monospace", fontWeight: 600, color: 'var(--text-strong)' }}>
                 {gasPrice.toFixed(3)} €/L
               </span>
             </div>
@@ -703,7 +703,7 @@ export default function KpiGrid({ summary, lifetimeSummary, economics, units, la
               </div>
               <div>
                 <span style={{ color: 'var(--muted)' }}>Gas 95: </span>
-                <span style={{ fontWeight: 600, color: '#f59e0b' }}>{gasCostPer100.toFixed(2)} €</span>
+                <span style={{ fontWeight: 600, color: 'var(--text-strong)' }}>{gasCostPer100.toFixed(2)} €</span>
               </div>
             </div>
           </div>

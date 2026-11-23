@@ -147,7 +147,7 @@ export default function TripSummary({ acts, units, economics, onClose, onFitRout
                 </span>
               )}
             </div>
-            <div style={{ fontFamily: "'JetBrains Mono',monospace", fontSize: 15, fontWeight: 700, color: chargeCost > 0 ? '#ffd54f' : '#3ecf8e', marginBottom: 2 }}>
+            <div style={{ fontFamily: "'JetBrains Mono',monospace", fontSize: 15, fontWeight: 700, color: '#3ecf8e', marginBottom: 2 }}>
               {charges.length > 0 ? (chargeCost > 0 ? `${chargeCost.toFixed(2)} €` : '☀️ 0.00 €') : '—'}
             </div>
             <div style={{ fontSize: 9, color: 'var(--muted)', fontFamily: "'JetBrains Mono',monospace", whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
@@ -294,9 +294,9 @@ export default function TripSummary({ acts, units, economics, onClose, onFitRout
                         fontFamily: "'JetBrains Mono',monospace",
                         padding: '1px 5px',
                         borderRadius: 4,
-                        background: a.cost > 0 ? 'rgba(255,213,79,0.14)' : 'rgba(62,207,142,0.15)',
-                        color: a.cost > 0 ? '#ffd54f' : '#3ecf8e',
-                        border: `1px solid ${a.cost > 0 ? 'rgba(255,213,79,0.25)' : 'rgba(62,207,142,0.25)'}`,
+                        background: 'rgba(62,207,142,0.14)',
+                        color: '#3ecf8e',
+                        border: '1px solid rgba(62,207,142,0.25)',
                         flex: '0 0 auto',
                       }}>
                         {a.cost > 0 ? `${a.cost.toFixed(2)} €` : 'Free'}
