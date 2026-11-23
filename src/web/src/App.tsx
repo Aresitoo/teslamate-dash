@@ -337,6 +337,7 @@ export default function App() {
               key={detailId}
               id={detailId}
               units={units}
+              economics={economics}
               onClose={() => setDetailId(null)}
               onPrev={() => stepDetail(-1)}
               onNext={() => stepDetail(1)}
@@ -346,6 +347,7 @@ export default function App() {
             <TripSummary
               acts={tripActs}
               units={units}
+              economics={economics}
               onClose={() => setShowTrip(false)}
               onFitRoute={() => mapRef.current?.focusVisible()}
               selectedIds={selected}

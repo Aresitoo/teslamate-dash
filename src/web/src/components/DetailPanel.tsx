@@ -1,11 +1,12 @@
 import { useEffect, useState } from 'react'
-import { api, type ActivityDetail, type CurvePoint, type SeriesPoint } from '../api'
+import { api, type ActivityDetail, type CurvePoint, type SeriesPoint, type EconomicsData } from '../api'
 import { feedDate, fmtHShort, fmtInt, kmToUnit } from '../format'
 import { loc } from '../localization'
 
 type Props = {
   id: string
   units: 'km' | 'mi'
+  economics?: EconomicsData | null
   onClose: () => void
   onPrev: () => void
   onNext: () => void
@@ -72,7 +73,7 @@ function StatCard({ label, value, unit, span }: { label: string; value: string |
   )
 }
 
-export default function DetailPanel({ id, units, onClose, onPrev, onNext }: Props) {
+export default function DetailPanel({ id, units, economics, onClose, onPrev, onNext }: Props) {
   const [detail, setDetail] = useState<ActivityDetail | null>(null)
   const [error, setError] = useState<string | null>(null)
 
@@ -196,20 +197,37 @@ export default function DetailPanel({ id, units, onClose, onPrev, onNext }: Prop
                 <>
                   <StatCard label={loc('distance')} value={dist(d.km ?? 0)} unit={units} />
                   <StatCard label={loc('duration')} value={fmtHShort(d.durMin)} unit="" />
+                  <StatCard label={loc('energy')} value={d.kWh} unit="kWh" />
                   <StatCard label={loc('averageSpeed')} value={spd(d.avgKmh ?? 0)} unit={speedUnit} />
                   <StatCard label={loc('topSpeed')} value={spd(d.maxKmh ?? 0)} unit={speedUnit} />
-                  <StatCard label={loc('energy')} value={d.kWh} unit="kWh" />
                   <StatCard label={loc('efficiency')} value={Math.round((d.effWhKm ?? 0) * effFactor)} unit={`Wh/${units}`} />
-                  <StatCard
-                    label={loc('elevation')}
-                    value={d.ascent != null && d.descent != null ? `▲ ${elevVal(d.ascent)} · ▼ ${elevVal(d.descent)}` : '—'}
-                    unit={d.ascent != null && d.descent != null ? elevUnit : ''}
-                    span={2}
-                  />
+                  {(() => {
+                    const fleetRate = economics?.lifetime_charging_cost_eur && economics?.lifetime_energy_added_kwh && economics.lifetime_energy_added_kwh > 0
+                      ? economics.lifetime_charging_cost_eur / economics.lifetime_energy_added_kwh
+                      : 0.0937
+                    const driveCost = (d.kWh ?? 0) * fleetRate
+                    const gasPrice = economics?.fuel_price_gasolina_95 ?? 1.569
+                    const baselineL = economics?.baselines?.saloon ?? 6.0
+                    const petrolL = ((d.km ?? 0) / 100) * baselineL
+                    const petrolCost = petrolL * gasPrice
+                    const saved = Math.max(0, petrolCost - driveCost)
+                    return (
+                      <>
+                        <StatCard label={loc('cost')} value={driveCost.toFixed(2)} unit="€" />
+                        <StatCard label="Saved vs Gas" value={`+${saved.toFixed(2)}`} unit="€" />
+                      </>
+                    )
+                  })()}
                   <StatCard
                     label={loc('outsideTemp')}
                     value={d.outsideTemp != null ? tempFormatted(d.outsideTemp) : '—'}
                     unit={d.outsideTemp != null ? tempUnit : ''}
+                  />
+                  <StatCard
+                    label={loc('elevation')}
+                    value={d.ascent != null && d.descent != null ? `▲ ${elevVal(d.ascent)} · ▼ ${elevVal(d.descent)}` : '—'}
+                    unit={d.ascent != null && d.descent != null ? elevUnit : ''}
+                    span={3}
                   />
                 </>
               )}

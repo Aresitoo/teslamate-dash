@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import type { Activity } from '../api'
+import type { Activity, EconomicsData } from '../api'
 import { fmtHShort, fmtInt, kmToUnit } from '../format'
 import { loc } from '../localization'
 
@@ -7,12 +7,13 @@ type Props = {
   /** the selected activities in chronological order */
   acts: Activity[]
   units: 'km' | 'mi'
+  economics?: EconomicsData | null
   onClose: () => void
   onFitRoute: () => void
   selectedIds: string[]
 }
 
-export default function TripSummary({ acts, units, onClose, onFitRoute, selectedIds }: Props) {
+export default function TripSummary({ acts, units, economics, onClose, onFitRoute, selectedIds }: Props) {
   const [copied, setCopied] = useState(false)
 
   const drives = acts.filter((a) => a.kind === 'drive')
@@ -22,6 +23,19 @@ export default function TripSummary({ acts, units, onClose, onFitRoute, selected
   const driveMin = drives.reduce((t, a) => t + a.durMin, 0)
   // Overnight stops would dwarf the total, so each charge counts at most 2h.
   const chargeMin = charges.reduce((t, a) => t + Math.min(a.durMin, 120), 0)
+
+  // Energy & financial metrics
+  const driveEnergy = drives.reduce((t, a) => t + (a.kWh ?? 0), 0)
+  const chargeCost = charges.reduce((t, a) => t + (a.cost ?? 0), 0)
+  const fleetRate = economics?.lifetime_charging_cost_eur && economics?.lifetime_energy_added_kwh && economics.lifetime_energy_added_kwh > 0
+    ? economics.lifetime_charging_cost_eur / economics.lifetime_energy_added_kwh
+    : 0.0937
+  const tripDriveCost = driveEnergy * fleetRate
+  const gasPrice = economics?.fuel_price_gasolina_95 ?? 1.569
+  const baselineL = economics?.baselines?.saloon ?? 6.0
+  const petrolL = (distance / 100) * baselineL
+  const petrolCost = petrolL * gasPrice
+  const netSaved = Math.max(0, petrolCost - tripDriveCost)
 
   const first = acts[0]
   const last = acts[acts.length - 1]
@@ -79,7 +93,8 @@ export default function TripSummary({ acts, units, onClose, onFitRoute, selected
       </div>
 
       <div style={{ flex: 1, minHeight: 0, overflowY: 'auto', padding: 16 }}>
-        <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 9, marginBottom: 16 }}>
+        {/* Row 1: Duration & Quantities (Driving & Charging) */}
+        <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 9, marginBottom: 9 }}>
           <div style={{ background: 'var(--card)', border: '1px solid var(--border)', borderRadius: 12, padding: '11px 12px', display: 'flex', alignItems: 'center', gap: 10 }}>
             <svg width="16" height="16" viewBox="0 0 16 16"><path d="M2 8 H12 M8.5 4.5 L12.5 8 L8.5 11.5" stroke="#7d9bf0" strokeWidth="1.7" fill="none" strokeLinecap="round" strokeLinejoin="round" /></svg>
             <div>
@@ -92,6 +107,53 @@ export default function TripSummary({ acts, units, onClose, onFitRoute, selected
             <div>
               <div style={{ fontFamily: "'JetBrains Mono',monospace", fontSize: 14, fontWeight: 600, color: 'var(--text-strong)' }}>{fmtHShort(chargeMin)}</div>
               <div style={{ fontSize: 10, color: 'var(--muted)' }}>{fmtInt(energy)} kWh · {loc('stopCount', { count: charges.length })}</div>
+            </div>
+          </div>
+        </div>
+
+        {/* Row 2: Financial Economics Split into Two Matching Cards */}
+        <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 9, marginBottom: 14 }}>
+          {/* Left Card: Driving Economics */}
+          <div style={{ background: 'var(--card)', border: '1px solid var(--border)', borderRadius: 12, padding: '11px 12px' }}>
+            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 4 }}>
+              <span style={{ fontSize: 9.5, fontWeight: 700, textTransform: 'uppercase', color: 'var(--muted)', letterSpacing: '0.06em' }}>
+                {drives.length > 0 ? 'Driving Cost' : 'Trip Economics'}
+              </span>
+              {drives.length > 0 && distance > 0 && (
+                <span style={{ fontSize: 9.5, fontWeight: 700, color: '#3ecf8e', background: 'rgba(62,207,142,0.15)', padding: '1px 5px', borderRadius: 5 }}>
+                  +{netSaved >= 100 ? fmtInt(Math.round(netSaved)) : netSaved.toFixed(2)} €
+                </span>
+              )}
+            </div>
+            <div style={{ fontFamily: "'JetBrains Mono',monospace", fontSize: 15, fontWeight: 700, color: 'var(--text-strong)', marginBottom: 2 }}>
+              {drives.length > 0 ? `${tripDriveCost.toFixed(2)} €` : '—'}
+            </div>
+            <div style={{ fontSize: 9.5, color: 'var(--muted)', fontFamily: "'JetBrains Mono',monospace" }}>
+              {drives.length > 0
+                ? `-${driveEnergy.toFixed(1)} kWh · Gas: ${petrolCost.toFixed(2)} €`
+                : 'No driving in selection'}
+            </div>
+          </div>
+
+          {/* Right Card: Charging Economics */}
+          <div style={{ background: 'var(--card)', border: '1px solid var(--border)', borderRadius: 12, padding: '11px 12px' }}>
+            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 4 }}>
+              <span style={{ fontSize: 9.5, fontWeight: 700, textTransform: 'uppercase', color: 'var(--muted)', letterSpacing: '0.06em' }}>
+                Charging Cost
+              </span>
+              {charges.length > 0 && chargeCost === 0 && (
+                <span style={{ fontSize: 9.5, fontWeight: 700, color: '#3ecf8e', background: 'rgba(62,207,142,0.15)', padding: '1px 5px', borderRadius: 5 }}>
+                  Free
+                </span>
+              )}
+            </div>
+            <div style={{ fontFamily: "'JetBrains Mono',monospace", fontSize: 15, fontWeight: 700, color: chargeCost > 0 ? '#ffd54f' : '#3ecf8e', marginBottom: 2 }}>
+              {charges.length > 0 ? (chargeCost > 0 ? `${chargeCost.toFixed(2)} €` : '☀️ 0.00 €') : '—'}
+            </div>
+            <div style={{ fontSize: 9.5, color: 'var(--muted)', fontFamily: "'JetBrains Mono',monospace" }}>
+              {charges.length > 0
+                ? `+${Math.round(energy)} kWh added · ${charges.length} stop${charges.length === 1 ? '' : 's'}`
+                : 'No charges in selection'}
             </div>
           </div>
         </div>
@@ -212,6 +274,21 @@ export default function TripSummary({ acts, units, onClose, onFitRoute, selected
                     <div style={{ fontFamily: "'JetBrains Mono',monospace", fontSize: 11.5, fontWeight: 600, color: '#3ecf8e', flex: '0 0 auto' }}>
                       +{Math.round(a.kWh)} kWh
                     </div>
+                    {a.cost != null && (
+                      <span style={{
+                        fontSize: 10,
+                        fontWeight: 600,
+                        fontFamily: "'JetBrains Mono',monospace",
+                        padding: '1px 5px',
+                        borderRadius: 4,
+                        background: a.cost > 0 ? 'rgba(255,213,79,0.14)' : 'rgba(62,207,142,0.15)',
+                        color: a.cost > 0 ? '#ffd54f' : '#3ecf8e',
+                        border: `1px solid ${a.cost > 0 ? 'rgba(255,213,79,0.25)' : 'rgba(62,207,142,0.25)'}`,
+                        flex: '0 0 auto',
+                      }}>
+                        {a.cost > 0 ? `${a.cost.toFixed(2)} €` : 'Free'}
+                      </span>
+                    )}
                   </div>
                 </div>
               </div>

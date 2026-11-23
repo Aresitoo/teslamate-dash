@@ -361,7 +361,7 @@ LIMIT $5`
 
 		var costVal *float64
 		var costState string
-		if cost != nil && kwh > 0.1 {
+		if cost != nil {
 			if *cost > 0 {
 				costState = "paid"
 				c := math.Round(*cost*100) / 100

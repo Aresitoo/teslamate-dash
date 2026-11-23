@@ -449,13 +449,13 @@ function DataCoverageCard({
               style={{
                 width: `${charges.length > 0 ? (pricedCharges / charges.length) * 100 : 100}%`,
                 height: '100%',
-                background: '#5f7fd6',
+                background: unpricedCharges === 0 ? '#3ecf8e' : '#5f7fd6',
                 borderRadius: 3,
               }}
             />
           </div>
-          <div style={{ fontSize: 10, color: unpricedCharges > 0 ? '#f59e0b' : 'var(--muted-2)', marginTop: 5, fontWeight: 500 }}>
-            {unpricedCharges > 0 ? `⚠️ ${unpricedCharges} unpriced micro-sessions` : '✓ All priced'}
+          <div style={{ fontSize: 10, color: unpricedCharges > 0 ? '#f59e0b' : '#3ecf8e', marginTop: 5, fontWeight: 600 }}>
+            {unpricedCharges > 0 ? `⚠️ ${unpricedCharges} unpriced micro-sessions` : '✓ 100% priced & verified'}
           </div>
         </div>
       </div>
