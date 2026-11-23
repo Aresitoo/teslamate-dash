@@ -524,12 +524,13 @@ SELECT COALESCE(max(ch.charger_power),0)::float8,
        (SELECT GREATEST(0, COALESCE(cp.end_rated_range_km - cp.start_rated_range_km,
                                     cp.end_ideal_range_km - cp.start_ideal_range_km, 0))::float8
           FROM charging_processes cp WHERE cp.id = $1),
-       (SELECT cp.charge_energy_used::float8 FROM charging_processes cp WHERE cp.id = $1)
+       (SELECT cp.charge_energy_used::float8 FROM charging_processes cp WHERE cp.id = $1),
+       (SELECT cp.charge_energy_added::float8 FROM charging_processes cp WHERE cp.id = $1)
 FROM charges ch
 WHERE ch.charging_process_id = $1 AND ch.charger_power > 0`
 	var peak, avg, min, rangeAdded float64
-	var energyUsed *float64
-	if err := d.pool.QueryRow(ctx, qAgg, cpID).Scan(&peak, &avg, &min, &rangeAdded, &energyUsed); err != nil {
+	var energyUsed, energyAdded *float64
+	if err := d.pool.QueryRow(ctx, qAgg, cpID).Scan(&peak, &avg, &min, &rangeAdded, &energyUsed, &energyAdded); err != nil {
 		return err
 	}
 	det.PeakKw = peak
@@ -539,14 +540,22 @@ WHERE ch.charging_process_id = $1 AND ch.charger_power > 0`
 	if energyUsed != nil && *energyUsed > 0 {
 		eu := math.Round(*energyUsed*10) / 10
 		det.EnergyUsed = &eu
-		if det.KWh > 0 {
-			eff := math.Round((det.KWh / *energyUsed) * 1000) / 10
+		if energyAdded != nil && *energyAdded > 0 {
+			eff := math.Round((*energyAdded / *energyUsed) * 1000) / 10
 			det.ChargerEff = &eff
 		}
 	}
-	if det.Cost != nil && det.KWh > 0 {
-		rate := math.Round((*det.Cost / det.KWh) * 1000) / 1000
-		det.RatePerKwh = &rate
+	if det.Cost != nil {
+		var denom float64
+		if energyUsed != nil && *energyUsed > 0 {
+			denom = *energyUsed
+		} else if energyAdded != nil && *energyAdded > 0 {
+			denom = *energyAdded
+		}
+		if denom > 0 {
+			rate := math.Round((*det.Cost / denom) * 1000) / 1000
+			det.RatePerKwh = &rate
+		}
 	}
 	return nil
 }
