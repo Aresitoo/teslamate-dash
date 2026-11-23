@@ -114,5 +114,6 @@
   "chargingSources": "Charging Sources",
   "dataCoverage": "Data Coverage",
   "trackedLife": "Car Life Tracked",
-  "chargingAudit": "Charging Sessions"
+  "chargingAudit": "Charging Sessions",
+  "economicsShort": "Economics"
 }

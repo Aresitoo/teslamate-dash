@@ -50,7 +50,7 @@ function TempEfficiencyScatter({ activities }: { activities?: Activity[] }) {
 
   if (drives.length < 3) {
     return (
-      <div style={{ background: 'var(--card)', border: '1px solid var(--border)', borderRadius: 12, padding: '14px', textAlign: 'center', color: 'var(--muted)', fontSize: 12 }}>
+      <div style={{ background: 'var(--card)', border: '1px solid var(--border)', borderRadius: 12, padding: '16px', textAlign: 'center', color: 'var(--muted-2)', fontSize: 11 }}>
         {loc('notEnoughDrives') ?? 'Need at least 3 drives with temperature to plot efficiency curve.'}
       </div>
     )
@@ -79,11 +79,11 @@ function TempEfficiencyScatter({ activities }: { activities?: Activity[] }) {
 
   // Chart dimensions
   const W = 360
-  const H = 155
-  const PL = 35
-  const PR = 15
-  const PT = 15
-  const PB = 25
+  const H = 145
+  const PL = 32
+  const PR = 10
+  const PT = 10
+  const PB = 20
   const IW = W - PL - PR
   const IH = H - PT - PB
 
@@ -104,18 +104,18 @@ function TempEfficiencyScatter({ activities }: { activities?: Activity[] }) {
   const xTicks = [0, 10, 20, 30].filter((t) => t >= minX && t <= maxX)
 
   return (
-    <div style={{ background: 'var(--card)', border: '1px solid var(--border)', borderRadius: 12, padding: '12px 14px', marginBottom: 12 }}>
+    <div style={{ background: 'var(--card)', border: '1px solid var(--border)', borderRadius: 12, padding: '10px 12px' }}>
       {/* Header */}
-      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'baseline', marginBottom: 6 }}>
-        <div>
-          <div style={{ fontSize: 10.5, fontWeight: 700, textTransform: 'uppercase', color: 'var(--muted)', letterSpacing: '0.05em' }}>
+      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'baseline', marginBottom: 4 }}>
+        <div style={{ display: 'flex', alignItems: 'baseline', gap: 6 }}>
+          <span style={{ fontSize: 10.5, fontWeight: 700, textTransform: 'uppercase', color: 'var(--muted)', letterSpacing: '0.05em' }}>
             {loc('tempVsEff') ?? 'Temperature vs Efficiency'}
-          </div>
-          <div style={{ fontSize: 9.5, color: 'var(--muted-3)', marginTop: 1 }}>
-            {drives.length} drives (≥ 1.5 km)
-          </div>
+          </span>
+          <span style={{ fontSize: 9.5, color: 'var(--muted-3)', fontFamily: "'JetBrains Mono',monospace" }}>
+            ({drives.length} drives)
+          </span>
         </div>
-        <div style={{ fontSize: 10, fontFamily: "'JetBrains Mono',monospace", fontWeight: 700, color: slope < 0 ? '#3ecf8e' : '#f59e0b', background: 'rgba(62,207,142,0.12)', border: '1px solid rgba(62,207,142,0.25)', padding: '2px 7px', borderRadius: 6 }}>
+        <div style={{ fontSize: 10, fontFamily: "'JetBrains Mono',monospace", fontWeight: 700, color: slope < 0 ? '#3ecf8e' : '#f59e0b', background: 'rgba(62,207,142,0.12)', border: '1px solid rgba(62,207,142,0.25)', padding: '1px 6px', borderRadius: 5 }}>
           {slope < 0 ? `❄️ +${coldPenalty10C} Wh/km per 10°C drop` : `${slope.toFixed(1)} Wh/km/°C`}
         </div>
       </div>
@@ -128,7 +128,7 @@ function TempEfficiencyScatter({ activities }: { activities?: Activity[] }) {
           return (
             <g key={`y-${val}`}>
               <line x1={PL} y1={y} x2={PL + IW} y2={y} stroke="var(--border)" strokeDasharray="3 3" opacity={0.6} />
-              <text x={PL - 6} y={y + 3} textAnchor="end" fontSize="9" fill="var(--muted-3)" fontFamily="'JetBrains Mono',monospace">
+              <text x={PL - 5} y={y + 3} textAnchor="end" fontSize="8.5" fill="var(--muted-3)" fontFamily="'JetBrains Mono',monospace">
                 {val}
               </text>
             </g>
@@ -141,7 +141,7 @@ function TempEfficiencyScatter({ activities }: { activities?: Activity[] }) {
           return (
             <g key={`x-${val}`}>
               <line x1={x} y1={PT} x2={x} y2={PT + IH} stroke="var(--border)" strokeDasharray="3 3" opacity={0.4} />
-              <text x={x} y={PT + IH + 16} textAnchor="middle" fontSize="9" fill="var(--muted-3)" fontFamily="'JetBrains Mono',monospace">
+              <text x={x} y={PT + IH + 14} textAnchor="middle" fontSize="8.5" fill="var(--muted-3)" fontFamily="'JetBrains Mono',monospace">
                 {val}°
               </text>
             </g>
@@ -165,7 +165,7 @@ function TempEfficiencyScatter({ activities }: { activities?: Activity[] }) {
               fillOpacity={0.65}
               stroke="#131b2e"
               strokeWidth="0.8"
-              style={{ cursor: 'pointer', transition: 'r 0.15s ease' }}
+              style={{ cursor: 'pointer' }}
             >
               <title>{`${d.title || 'Drive'}: ${d.outsideTemp?.toFixed(1)}°C · ${d.effWhKm} Wh/km (${d.km?.toFixed(1)} km)`}</title>
             </circle>
@@ -173,7 +173,7 @@ function TempEfficiencyScatter({ activities }: { activities?: Activity[] }) {
         })}
       </svg>
 
-      <div style={{ display: 'flex', justifyContent: 'space-between', marginTop: 4, fontSize: 9, color: 'var(--muted-3)', fontFamily: "'JetBrains Mono',monospace" }}>
+      <div style={{ display: 'flex', justifyContent: 'space-between', marginTop: 2, fontSize: 8.5, color: 'var(--muted-3)', fontFamily: "'JetBrains Mono',monospace" }}>
         <span>Y: Wh/km</span>
         <span style={{ color: '#f59e0b' }}>--- Fitted Heat Pump Trendline</span>
         <span>X: Temp (°C)</span>
@@ -212,16 +212,26 @@ function ChargingSourceSplit({ activities }: { activities?: Activity[] }) {
     grandTotalKwh += kwh
     byMonth[mKey].totalKwh += kwh
 
-    if (c.costState === 'solar') {
-      byMonth[mKey].solarKwh += kwh
-      totalSolarKwh += kwh
-    } else if (c.category === 'supercharger') {
+    if (c.category === 'supercharger') {
       byMonth[mKey].dcKwh += kwh
-    } else if (c.category === 'destination' || c.costState === 'free') {
+    } else if (c.category === 'destination' || (c.costState === 'free' && c.category !== 'home')) {
       byMonth[mKey].destKwh += kwh
       totalDestKwh += kwh
     } else {
-      byMonth[mKey].gridKwh += kwh
+      // Home charging (geofence Home or category 'home')
+      // Contracted off-peak valley grid tariff is ~0.08 EUR/kWh
+      const cost = c.cost ?? 0
+      if (cost <= 0 || c.costState === 'solar') {
+        byMonth[mKey].solarKwh += kwh
+        totalSolarKwh += kwh
+      } else {
+        // Mixed solar + grid
+        const gridKwh = Math.min(kwh, cost / 0.08)
+        const solarKwh = Math.max(0, kwh - gridKwh)
+        byMonth[mKey].gridKwh += gridKwh
+        byMonth[mKey].solarKwh += solarKwh
+        totalSolarKwh += solarKwh
+      }
     }
   }
 
@@ -232,20 +242,24 @@ function ChargingSourceSplit({ activities }: { activities?: Activity[] }) {
   const freePct = grandTotalKwh > 0 ? ((totalSolarKwh + totalDestKwh) / grandTotalKwh) * 100 : 0
 
   if (months.length === 0) {
-    return null
+    return (
+      <div style={{ background: 'var(--card)', border: '1px solid var(--border)', borderRadius: 12, padding: '16px', textAlign: 'center', color: 'var(--muted-2)', fontSize: 11 }}>
+        No charging session data available in this range.
+      </div>
+    )
   }
 
   const W = 360
-  const H = 145
-  const PL = 35
+  const H = 140
+  const PL = 30
   const PR = 10
-  const PT = 15
-  const PB = 25
+  const PT = 10
+  const PB = 20
   const IW = W - PL - PR
   const IH = H - PT - PB
 
   const maxKwh = Math.max(...months.map((m) => m.totalKwh), 15)
-  const barW = Math.min(32, (IW / months.length) * 0.65)
+  const barW = Math.min(30, (IW / months.length) * 0.6)
   const step = IW / months.length
 
   const monthNames = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec']
@@ -257,18 +271,15 @@ function ChargingSourceSplit({ activities }: { activities?: Activity[] }) {
   }
 
   return (
-    <div style={{ background: 'var(--card)', border: '1px solid var(--border)', borderRadius: 12, padding: '12px 14px', marginBottom: 12 }}>
+    <div style={{ background: 'var(--card)', border: '1px solid var(--border)', borderRadius: 12, padding: '10px 12px' }}>
       {/* Header */}
-      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'baseline', marginBottom: 8 }}>
+      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'baseline', marginBottom: 6 }}>
         <div>
-          <div style={{ fontSize: 10.5, fontWeight: 700, textTransform: 'uppercase', color: 'var(--muted)', letterSpacing: '0.05em' }}>
+          <span style={{ fontSize: 10.5, fontWeight: 700, textTransform: 'uppercase', color: 'var(--muted)', letterSpacing: '0.05em' }}>
             {loc('chargingSources') ?? 'Charging Source Split'}
-          </div>
-          <div style={{ fontSize: 9.5, color: 'var(--muted-3)', marginTop: 1 }}>
-            Monthly kWh Breakdown
-          </div>
+          </span>
         </div>
-        <div style={{ fontSize: 10, fontFamily: "'JetBrains Mono',monospace", fontWeight: 700, color: '#3ecf8e', background: 'rgba(62,207,142,0.12)', border: '1px solid rgba(62,207,142,0.25)', padding: '2px 7px', borderRadius: 6 }}>
+        <div style={{ fontSize: 10, fontFamily: "'JetBrains Mono',monospace", fontWeight: 700, color: '#3ecf8e', background: 'rgba(62,207,142,0.12)', border: '1px solid rgba(62,207,142,0.25)', padding: '1px 6px', borderRadius: 5 }}>
           ⚡ {freePct.toFixed(1)}% Free Energy
         </div>
       </div>
@@ -281,7 +292,7 @@ function ChargingSourceSplit({ activities }: { activities?: Activity[] }) {
           return (
             <g key={`gy-${val}`}>
               <line x1={PL} y1={y} x2={PL + IW} y2={y} stroke="var(--border)" strokeDasharray="3 3" opacity={0.5} />
-              <text x={PL - 6} y={y + 3} textAnchor="end" fontSize="9" fill="var(--muted-3)" fontFamily="'JetBrains Mono',monospace">
+              <text x={PL - 5} y={y + 3} textAnchor="end" fontSize="8.5" fill="var(--muted-3)" fontFamily="'JetBrains Mono',monospace">
                 {val}
               </text>
             </g>
@@ -317,7 +328,7 @@ function ChargingSourceSplit({ activities }: { activities?: Activity[] }) {
               {/* Solar segment */}
               {hSolar > 0 && (
                 <rect x={x} y={ySolar} width={barW} height={hSolar} fill="#00e676" opacity={0.9} rx={hDest + hGrid + hDc === 0 ? 3 : 0}>
-                  <title>{`${m.month} Home Solar: ${m.solarKwh.toFixed(1)} kWh`}</title>
+                  <title>{`${m.month} Home Solar: ${m.solarKwh.toFixed(1)} kWh (${((m.solarKwh / (m.totalKwh || 1)) * 100).toFixed(0)}%)`}</title>
                 </rect>
               )}
               {/* Dest segment */}
@@ -340,7 +351,7 @@ function ChargingSourceSplit({ activities }: { activities?: Activity[] }) {
               )}
 
               {/* Month label */}
-              <text x={x + barW / 2} y={PT + IH + 16} textAnchor="middle" fontSize="9.5" fill="var(--muted-2)" fontFamily="'JetBrains Mono',monospace">
+              <text x={x + barW / 2} y={PT + IH + 14} textAnchor="middle" fontSize="9" fill="var(--muted-2)" fontFamily="'JetBrains Mono',monospace">
                 {fmtMonthLabel(m.month)}
               </text>
             </g>
@@ -349,7 +360,7 @@ function ChargingSourceSplit({ activities }: { activities?: Activity[] }) {
       </svg>
 
       {/* Legend */}
-      <div style={{ display: 'flex', justifyContent: 'space-between', marginTop: 6, fontSize: 9.5, color: 'var(--muted)', flexWrap: 'wrap', gap: 4 }}>
+      <div style={{ display: 'flex', justifyContent: 'space-between', marginTop: 4, fontSize: 9, color: 'var(--muted)', flexWrap: 'wrap', gap: 4 }}>
         <span style={{ display: 'flex', alignItems: 'center', gap: 4 }}>
           <span style={{ display: 'inline-block', width: 7, height: 7, borderRadius: '50%', background: '#00e676' }} />
           Solar Free
@@ -372,7 +383,7 @@ function ChargingSourceSplit({ activities }: { activities?: Activity[] }) {
 }
 
 /* -------------------------------------------------------------------------
- * Component: Data Integrity & Coverage Audit
+ * Component: Data Integrity & Coverage Audit (High Readability Typography)
  * ------------------------------------------------------------------------- */
 function DataCoverageCard({
   summary,
@@ -397,53 +408,53 @@ function DataCoverageCard({
 
   return (
     <div style={{ background: 'var(--card)', border: '1px solid var(--border)', borderRadius: 12, padding: '12px 14px' }}>
-      <div style={{ fontSize: 10.5, fontWeight: 700, textTransform: 'uppercase', color: 'var(--muted)', letterSpacing: '0.05em', marginBottom: 8 }}>
+      <div style={{ fontSize: 10.5, fontWeight: 700, textTransform: 'uppercase', color: 'var(--muted)', letterSpacing: '0.05em', marginBottom: 10 }}>
         {loc('dataCoverage') ?? 'Data Coverage & Integrity'}
       </div>
 
-      <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10, marginBottom: 8 }}>
+      <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10 }}>
         {/* Car Life Coverage */}
-        <div style={{ background: 'var(--chip)', border: '1px solid var(--border)', borderRadius: 10, padding: '10px' }}>
-          <div style={{ fontSize: 9, color: 'var(--muted)', textTransform: 'uppercase', fontWeight: 600 }}>
+        <div style={{ background: 'var(--chip)', border: '1px solid var(--border)', borderRadius: 10, padding: '10px 12px' }}>
+          <div style={{ fontSize: 10.5, color: 'var(--muted)', textTransform: 'uppercase', fontWeight: 600 }}>
             {loc('trackedLife') ?? 'Car Life Tracked'}
           </div>
-          <div style={{ fontSize: 16, fontWeight: 800, color: '#3ecf8e', marginTop: 2, fontFamily: "'JetBrains Mono',monospace" }}>
+          <div style={{ fontSize: 20, fontWeight: 800, color: '#3ecf8e', marginTop: 3, fontFamily: "'JetBrains Mono',monospace" }}>
             {pctLogged.toFixed(1)}%
           </div>
-          <div style={{ fontSize: 8.5, color: 'var(--muted-3)', marginTop: 2 }}>
+          <div style={{ fontSize: 11, color: 'var(--text-strong)', marginTop: 2, fontFamily: "'JetBrains Mono',monospace" }}>
             {fmtInt(Math.round(loggedKm))} / {fmtInt(Math.round(odoKm))} km
           </div>
           {/* Progress bar */}
-          <div style={{ width: '100%', height: 4, background: 'rgba(255,255,255,0.06)', borderRadius: 2, marginTop: 6, overflow: 'hidden' }}>
-            <div style={{ width: `${pctLogged}%`, height: '100%', background: '#3ecf8e', borderRadius: 2 }} />
+          <div style={{ width: '100%', height: 5, background: 'rgba(255,255,255,0.08)', borderRadius: 3, marginTop: 7, overflow: 'hidden' }}>
+            <div style={{ width: `${pctLogged}%`, height: '100%', background: '#3ecf8e', borderRadius: 3 }} />
           </div>
-          <div style={{ fontSize: 8, color: 'var(--muted-3)', marginTop: 4 }}>
+          <div style={{ fontSize: 10, color: 'var(--muted-2)', marginTop: 5 }}>
             ~{fmtInt(Math.round(unloggedKm))} km prior to logging
           </div>
         </div>
 
         {/* Charging Cost Audit */}
-        <div style={{ background: 'var(--chip)', border: '1px solid var(--border)', borderRadius: 10, padding: '10px' }}>
-          <div style={{ fontSize: 9, color: 'var(--muted)', textTransform: 'uppercase', fontWeight: 600 }}>
+        <div style={{ background: 'var(--chip)', border: '1px solid var(--border)', borderRadius: 10, padding: '10px 12px' }}>
+          <div style={{ fontSize: 10.5, color: 'var(--muted)', textTransform: 'uppercase', fontWeight: 600 }}>
             {loc('chargingAudit') ?? 'Charging Sessions'}
           </div>
-          <div style={{ fontSize: 16, fontWeight: 800, color: 'var(--text-strong)', marginTop: 2, fontFamily: "'JetBrains Mono',monospace" }}>
-            {totalSessions} <span style={{ fontSize: 10, fontWeight: 500, color: 'var(--muted)' }}>total</span>
+          <div style={{ fontSize: 20, fontWeight: 800, color: 'var(--text-strong)', marginTop: 3, fontFamily: "'JetBrains Mono',monospace" }}>
+            {totalSessions} <span style={{ fontSize: 11, fontWeight: 500, color: 'var(--muted)' }}>total</span>
           </div>
-          <div style={{ fontSize: 8.5, color: '#3ecf8e', marginTop: 2 }}>
+          <div style={{ fontSize: 11, color: '#3ecf8e', marginTop: 2, fontWeight: 600 }}>
             ✓ {pricedCharges} priced in view
           </div>
-          <div style={{ width: '100%', height: 4, background: 'rgba(255,255,255,0.06)', borderRadius: 2, marginTop: 6, overflow: 'hidden' }}>
+          <div style={{ width: '100%', height: 5, background: 'rgba(255,255,255,0.08)', borderRadius: 3, marginTop: 7, overflow: 'hidden' }}>
             <div
               style={{
                 width: `${charges.length > 0 ? (pricedCharges / charges.length) * 100 : 100}%`,
                 height: '100%',
                 background: '#5f7fd6',
-                borderRadius: 2,
+                borderRadius: 3,
               }}
             />
           </div>
-          <div style={{ fontSize: 8, color: unpricedCharges > 0 ? '#f59e0b' : 'var(--muted-3)', marginTop: 4 }}>
+          <div style={{ fontSize: 10, color: unpricedCharges > 0 ? '#f59e0b' : 'var(--muted-2)', marginTop: 5, fontWeight: 500 }}>
             {unpricedCharges > 0 ? `⚠️ ${unpricedCharges} unpriced micro-sessions` : '✓ All priced'}
           </div>
         </div>
@@ -457,6 +468,7 @@ function DataCoverageCard({
  * ------------------------------------------------------------------------- */
 export default function KpiGrid({ summary, lifetimeSummary, economics, units, label, activities }: Props) {
   const [view, setView] = useState<'telemetry' | 'economics' | 'insights'>('telemetry')
+  const [insightTab, setInsightTab] = useState<'scatter' | 'sources' | 'coverage'>('sources')
   const [baseline, setBaseline] = useState<'compact' | 'saloon' | 'suv'>('saloon')
 
   const s = summary
@@ -539,15 +551,15 @@ export default function KpiGrid({ summary, lifetimeSummary, economics, units, la
   ]
 
   return (
-    <div style={{ flex: '0 0 auto', padding: '16px 20px 14px' }}>
+    <div style={{ flex: '0 0 auto', padding: '14px 18px 12px' }}>
       {/* Top Bar: View Switcher and Range Label */}
-      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 14 }}>
-        <div style={{ display: 'flex', gap: 3, background: 'var(--chip)', padding: 3, borderRadius: 8, border: '1px solid var(--border)' }}>
+      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 12, gap: 8 }}>
+        <div style={{ display: 'flex', gap: 2, background: 'var(--chip)', padding: '2px 3px', borderRadius: 8, border: '1px solid var(--border)', flexShrink: 0 }}>
           <button
             onClick={() => setView('telemetry')}
             style={{
-              padding: '4px 8px',
-              fontSize: 10.5,
+              padding: '3px 7px',
+              fontSize: 10,
               fontWeight: 600,
               borderRadius: 6,
               border: 'none',
@@ -564,8 +576,8 @@ export default function KpiGrid({ summary, lifetimeSummary, economics, units, la
           <button
             onClick={() => setView('economics')}
             style={{
-              padding: '4px 8px',
-              fontSize: 10.5,
+              padding: '3px 7px',
+              fontSize: 10,
               fontWeight: 600,
               borderRadius: 6,
               border: 'none',
@@ -577,13 +589,13 @@ export default function KpiGrid({ summary, lifetimeSummary, economics, units, la
               whiteSpace: 'nowrap',
             }}
           >
-            {loc('economics')}
+            {loc('economicsShort') === 'economicsShort' ? 'Economics' : loc('economicsShort')}
           </button>
           <button
             onClick={() => setView('insights')}
             style={{
-              padding: '4px 8px',
-              fontSize: 10.5,
+              padding: '3px 7px',
+              fontSize: 10,
               fontWeight: 600,
               borderRadius: 6,
               border: 'none',
@@ -595,10 +607,10 @@ export default function KpiGrid({ summary, lifetimeSummary, economics, units, la
               whiteSpace: 'nowrap',
             }}
           >
-            {loc('insights') ?? 'Insights'}
+            {loc('insights') === 'insights' ? 'Insights' : loc('insights')}
           </button>
         </div>
-        <div style={{ fontSize: 10, fontFamily: "'JetBrains Mono',monospace", color: 'var(--muted-3)', background: 'var(--chip)', border: '1px solid var(--border)', borderRadius: 6, padding: '3px 7px', whiteSpace: 'nowrap' }}>
+        <div style={{ flexShrink: 0, fontSize: 9.5, fontFamily: "'JetBrains Mono',monospace", color: 'var(--muted-3)', background: 'var(--chip)', border: '1px solid var(--border)', borderRadius: 6, padding: '3px 6px', whiteSpace: 'nowrap' }}>
           {label}
         </div>
       </div>
@@ -791,11 +803,80 @@ export default function KpiGrid({ summary, lifetimeSummary, economics, units, la
           </div>
         </div>
       ) : (
-        /* Insights: Efficiency Scatter, Sources Split & Coverage */
+        /* Insights: Compact Sub-Tabs (Preserving Activity Feed Space) */
         <div>
-          <TempEfficiencyScatter activities={activities} />
-          <ChargingSourceSplit activities={activities} />
-          <DataCoverageCard summary={summary} lifetimeSummary={lifetimeSummary} economics={economics} activities={activities} />
+          {/* Sub-selector pills */}
+          <div style={{ display: 'flex', gap: 4, background: 'var(--chip)', padding: 3, borderRadius: 8, border: '1px solid var(--border)', marginBottom: 10 }}>
+            <button
+              onClick={() => setInsightTab('sources')}
+              style={{
+                flex: 1,
+                padding: '4px 6px',
+                fontSize: 10,
+                fontWeight: insightTab === 'sources' ? 700 : 500,
+                borderRadius: 6,
+                border: 'none',
+                background: insightTab === 'sources' ? 'var(--card)' : 'transparent',
+                color: insightTab === 'sources' ? '#3ecf8e' : 'var(--muted)',
+                cursor: 'pointer',
+                boxShadow: insightTab === 'sources' ? '0 1px 3px rgba(0,0,0,0.2)' : 'none',
+                transition: 'all 0.15s ease',
+                textAlign: 'center',
+                whiteSpace: 'nowrap',
+              }}
+            >
+              ☀️ Solar & Sources
+            </button>
+            <button
+              onClick={() => setInsightTab('scatter')}
+              style={{
+                flex: 1,
+                padding: '4px 6px',
+                fontSize: 10,
+                fontWeight: insightTab === 'scatter' ? 700 : 500,
+                borderRadius: 6,
+                border: 'none',
+                background: insightTab === 'scatter' ? 'var(--card)' : 'transparent',
+                color: insightTab === 'scatter' ? '#3ecf8e' : 'var(--muted)',
+                cursor: 'pointer',
+                boxShadow: insightTab === 'scatter' ? '0 1px 3px rgba(0,0,0,0.2)' : 'none',
+                transition: 'all 0.15s ease',
+                textAlign: 'center',
+                whiteSpace: 'nowrap',
+              }}
+            >
+              ❄️ Temp vs Wh/km
+            </button>
+            <button
+              onClick={() => setInsightTab('coverage')}
+              style={{
+                flex: 1,
+                padding: '4px 6px',
+                fontSize: 10,
+                fontWeight: insightTab === 'coverage' ? 700 : 500,
+                borderRadius: 6,
+                border: 'none',
+                background: insightTab === 'coverage' ? 'var(--card)' : 'transparent',
+                color: insightTab === 'coverage' ? '#3ecf8e' : 'var(--muted)',
+                cursor: 'pointer',
+                boxShadow: insightTab === 'coverage' ? '0 1px 3px rgba(0,0,0,0.2)' : 'none',
+                transition: 'all 0.15s ease',
+                textAlign: 'center',
+                whiteSpace: 'nowrap',
+              }}
+            >
+              📈 Coverage
+            </button>
+          </div>
+
+          {/* Active Insight Panel */}
+          {insightTab === 'sources' ? (
+            <ChargingSourceSplit activities={activities} />
+          ) : insightTab === 'scatter' ? (
+            <TempEfficiencyScatter activities={activities} />
+          ) : (
+            <DataCoverageCard summary={summary} lifetimeSummary={lifetimeSummary} economics={economics} activities={activities} />
+          )}
         </div>
       )}
     </div>
