@@ -284,6 +284,7 @@ export default function App() {
             economics={economics}
             units={units}
             label={rangeLabel(range, applied.from, applied.to, activities)}
+            activities={activities}
           />
           <ActivityFeed
             activities={filtered}

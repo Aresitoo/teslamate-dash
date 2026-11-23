@@ -108,5 +108,11 @@
   "gas95": "Gas 95",
   "cheaper": "Cheaper",
   "staleData": "Stale (>24h)",
-  "footer": "Read-only dashboard for TeslaMate · Your data stays on your machine · Basemap tiles load from the configured tile server."
+  "footer": "Read-only dashboard for TeslaMate · Your data stays on your machine · Basemap tiles load from the configured tile server.",
+  "insights": "Insights",
+  "tempVsEff": "Temperature vs Efficiency",
+  "chargingSources": "Charging Sources",
+  "dataCoverage": "Data Coverage",
+  "trackedLife": "Car Life Tracked",
+  "chargingAudit": "Charging Sessions"
 }

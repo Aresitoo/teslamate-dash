@@ -108,5 +108,11 @@
   "gas95": "Gasolina 95",
   "cheaper": "Más barato",
   "staleData": "Datos obsoletos (>24h)",
-  "footer": "Panel de TeslaMate de solo lectura · Tus datos permanecen en tu dispositivo · Los mosaicos del mapa se cargan desde el servidor configurado."
+  "footer": "Panel de TeslaMate de solo lectura · Tus datos permanecen en tu dispositivo · Los mosaicos del mapa se cargan desde el servidor configurado.",
+  "insights": "Rendimiento",
+  "tempVsEff": "Temperatura vs Eficiencia",
+  "chargingSources": "Fuentes de Carga",
+  "dataCoverage": "Cobertura de Datos",
+  "trackedLife": "Vida Rastreada",
+  "chargingAudit": "Sesiones de Carga"
 }

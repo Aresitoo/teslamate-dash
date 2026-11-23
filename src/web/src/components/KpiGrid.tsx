@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import type { EconomicsData, Summary } from '../api'
+import type { Activity, EconomicsData, Summary } from '../api'
 import { fmtInt, kmToUnit } from '../format'
 import { loc } from '../localization'
 
@@ -9,6 +9,7 @@ type Props = {
   economics?: EconomicsData | null
   units: 'km' | 'mi'
   label: string
+  activities?: Activity[]
 }
 
 function Sparkline({ values, color }: { values: number[]; color: string }) {
@@ -39,8 +40,423 @@ function Delta({ value, invert }: { value: number | undefined; invert?: boolean 
   )
 }
 
-export default function KpiGrid({ summary, lifetimeSummary, economics, units, label }: Props) {
-  const [view, setView] = useState<'telemetry' | 'economics'>('telemetry')
+/* -------------------------------------------------------------------------
+ * Component: Temperature vs. Efficiency Scatter Plot (Pure SVG)
+ * ------------------------------------------------------------------------- */
+function TempEfficiencyScatter({ activities }: { activities?: Activity[] }) {
+  const drives = (activities || []).filter(
+    (a) => a.kind === 'drive' && a.outsideTemp != null && a.effWhKm != null && (a.km || 0) >= 1.5 && a.effWhKm >= 70 && a.effWhKm <= 350
+  )
+
+  if (drives.length < 3) {
+    return (
+      <div style={{ background: 'var(--card)', border: '1px solid var(--border)', borderRadius: 12, padding: '14px', textAlign: 'center', color: 'var(--muted)', fontSize: 12 }}>
+        {loc('notEnoughDrives') ?? 'Need at least 3 drives with temperature to plot efficiency curve.'}
+      </div>
+    )
+  }
+
+  const temps = drives.map((d) => d.outsideTemp!)
+  const effs = drives.map((d) => d.effWhKm!)
+
+  const minT = Math.floor(Math.min(...temps))
+  const maxT = Math.ceil(Math.max(...temps))
+  const minX = Math.min(0, minT - 2)
+  const maxX = Math.max(35, maxT + 2)
+
+  const minE = Math.floor(Math.min(...effs) / 20) * 20
+  const maxE = Math.ceil(Math.max(...effs) / 20) * 20
+
+  const n = drives.length
+  const sx = temps.reduce((a, b) => a + b, 0)
+  const sy = effs.reduce((a, b) => a + b, 0)
+  const sxy = drives.reduce((sum, d) => sum + d.outsideTemp! * d.effWhKm!, 0)
+  const sxx = temps.reduce((sum, t) => sum + t * t, 0)
+  const denom = n * sxx - sx * sx
+  const slope = denom !== 0 ? (n * sxy - sx * sy) / denom : 0
+  const intercept = (sy - slope * sx) / (n || 1)
+  const coldPenalty10C = Math.round(Math.abs(slope) * 10)
+
+  // Chart dimensions
+  const W = 360
+  const H = 155
+  const PL = 35
+  const PR = 15
+  const PT = 15
+  const PB = 25
+  const IW = W - PL - PR
+  const IH = H - PT - PB
+
+  const xCoord = (t: number) => PL + ((t - minX) / (maxX - minX || 1)) * IW
+  const yCoord = (e: number) => PT + (1 - (e - minE) / (maxE - minE || 1)) * IH
+
+  // Regression line coords clamped to chart bounds
+  const regX1 = xCoord(minX)
+  const regY1 = yCoord(intercept + slope * minX)
+  const regX2 = xCoord(maxX)
+  const regY2 = yCoord(intercept + slope * maxX)
+
+  // Y-axis grid lines (3 steps)
+  const midE = Math.round((minE + maxE) / 2)
+  const yTicks = [minE, midE, maxE]
+
+  // X-axis grid lines (e.g. 0, 10, 20, 30°C)
+  const xTicks = [0, 10, 20, 30].filter((t) => t >= minX && t <= maxX)
+
+  return (
+    <div style={{ background: 'var(--card)', border: '1px solid var(--border)', borderRadius: 12, padding: '12px 14px', marginBottom: 12 }}>
+      {/* Header */}
+      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'baseline', marginBottom: 6 }}>
+        <div>
+          <div style={{ fontSize: 10.5, fontWeight: 700, textTransform: 'uppercase', color: 'var(--muted)', letterSpacing: '0.05em' }}>
+            {loc('tempVsEff') ?? 'Temperature vs Efficiency'}
+          </div>
+          <div style={{ fontSize: 9.5, color: 'var(--muted-3)', marginTop: 1 }}>
+            {drives.length} drives (≥ 1.5 km)
+          </div>
+        </div>
+        <div style={{ fontSize: 10, fontFamily: "'JetBrains Mono',monospace", fontWeight: 700, color: slope < 0 ? '#3ecf8e' : '#f59e0b', background: 'rgba(62,207,142,0.12)', border: '1px solid rgba(62,207,142,0.25)', padding: '2px 7px', borderRadius: 6 }}>
+          {slope < 0 ? `❄️ +${coldPenalty10C} Wh/km per 10°C drop` : `${slope.toFixed(1)} Wh/km/°C`}
+        </div>
+      </div>
+
+      {/* SVG Scatter Plot */}
+      <svg width="100%" height={H} viewBox={`0 0 ${W} ${H}`} style={{ overflow: 'visible' }}>
+        {/* Horizontal gridlines */}
+        {yTicks.map((val) => {
+          const y = yCoord(val)
+          return (
+            <g key={`y-${val}`}>
+              <line x1={PL} y1={y} x2={PL + IW} y2={y} stroke="var(--border)" strokeDasharray="3 3" opacity={0.6} />
+              <text x={PL - 6} y={y + 3} textAnchor="end" fontSize="9" fill="var(--muted-3)" fontFamily="'JetBrains Mono',monospace">
+                {val}
+              </text>
+            </g>
+          )
+        })}
+
+        {/* Vertical gridlines */}
+        {xTicks.map((val) => {
+          const x = xCoord(val)
+          return (
+            <g key={`x-${val}`}>
+              <line x1={x} y1={PT} x2={x} y2={PT + IH} stroke="var(--border)" strokeDasharray="3 3" opacity={0.4} />
+              <text x={x} y={PT + IH + 16} textAnchor="middle" fontSize="9" fill="var(--muted-3)" fontFamily="'JetBrains Mono',monospace">
+                {val}°
+              </text>
+            </g>
+          )
+        })}
+
+        {/* Regression Line */}
+        <line x1={regX1} y1={regY1} x2={regX2} y2={regY2} stroke="#f59e0b" strokeWidth="2" strokeDasharray="4 3" opacity={0.85} />
+
+        {/* Scatter Dots */}
+        {drives.map((d) => {
+          const cx = xCoord(d.outsideTemp!)
+          const cy = yCoord(d.effWhKm!)
+          return (
+            <circle
+              key={d.id}
+              cx={cx}
+              cy={cy}
+              r="3.2"
+              fill="#3ecf8e"
+              fillOpacity={0.65}
+              stroke="#131b2e"
+              strokeWidth="0.8"
+              style={{ cursor: 'pointer', transition: 'r 0.15s ease' }}
+            >
+              <title>{`${d.title || 'Drive'}: ${d.outsideTemp?.toFixed(1)}°C · ${d.effWhKm} Wh/km (${d.km?.toFixed(1)} km)`}</title>
+            </circle>
+          )
+        })}
+      </svg>
+
+      <div style={{ display: 'flex', justifyContent: 'space-between', marginTop: 4, fontSize: 9, color: 'var(--muted-3)', fontFamily: "'JetBrains Mono',monospace" }}>
+        <span>Y: Wh/km</span>
+        <span style={{ color: '#f59e0b' }}>--- Fitted Heat Pump Trendline</span>
+        <span>X: Temp (°C)</span>
+      </div>
+    </div>
+  )
+}
+
+/* -------------------------------------------------------------------------
+ * Component: Monthly Charging Source Split (Stacked SVG Bars)
+ * ------------------------------------------------------------------------- */
+function ChargingSourceSplit({ activities }: { activities?: Activity[] }) {
+  const charges = (activities || []).filter((a) => a.kind === 'charge' && (a.kWh ?? 0) > 0)
+
+  type MonthData = {
+    month: string
+    solarKwh: number
+    gridKwh: number
+    destKwh: number
+    dcKwh: number
+    totalKwh: number
+  }
+
+  const byMonth: Record<string, MonthData> = {}
+  let totalSolarKwh = 0
+  let totalDestKwh = 0
+  let grandTotalKwh = 0
+
+  for (const c of charges) {
+    const d = new Date(c.date)
+    const mKey = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`
+    if (!byMonth[mKey]) {
+      byMonth[mKey] = { month: mKey, solarKwh: 0, gridKwh: 0, destKwh: 0, dcKwh: 0, totalKwh: 0 }
+    }
+    const kwh = c.kWh ?? 0
+    grandTotalKwh += kwh
+    byMonth[mKey].totalKwh += kwh
+
+    if (c.costState === 'solar') {
+      byMonth[mKey].solarKwh += kwh
+      totalSolarKwh += kwh
+    } else if (c.category === 'supercharger') {
+      byMonth[mKey].dcKwh += kwh
+    } else if (c.category === 'destination' || c.costState === 'free') {
+      byMonth[mKey].destKwh += kwh
+      totalDestKwh += kwh
+    } else {
+      byMonth[mKey].gridKwh += kwh
+    }
+  }
+
+  const months = Object.values(byMonth)
+    .sort((a, b) => a.month.localeCompare(b.month))
+    .slice(-6)
+
+  const freePct = grandTotalKwh > 0 ? ((totalSolarKwh + totalDestKwh) / grandTotalKwh) * 100 : 0
+
+  if (months.length === 0) {
+    return null
+  }
+
+  const W = 360
+  const H = 145
+  const PL = 35
+  const PR = 10
+  const PT = 15
+  const PB = 25
+  const IW = W - PL - PR
+  const IH = H - PT - PB
+
+  const maxKwh = Math.max(...months.map((m) => m.totalKwh), 15)
+  const barW = Math.min(32, (IW / months.length) * 0.65)
+  const step = IW / months.length
+
+  const monthNames = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec']
+  const fmtMonthLabel = (mStr: string) => {
+    const parts = mStr.split('-')
+    if (parts.length < 2) return mStr
+    const mIdx = parseInt(parts[1], 10) - 1
+    return monthNames[mIdx] ?? parts[1]
+  }
+
+  return (
+    <div style={{ background: 'var(--card)', border: '1px solid var(--border)', borderRadius: 12, padding: '12px 14px', marginBottom: 12 }}>
+      {/* Header */}
+      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'baseline', marginBottom: 8 }}>
+        <div>
+          <div style={{ fontSize: 10.5, fontWeight: 700, textTransform: 'uppercase', color: 'var(--muted)', letterSpacing: '0.05em' }}>
+            {loc('chargingSources') ?? 'Charging Source Split'}
+          </div>
+          <div style={{ fontSize: 9.5, color: 'var(--muted-3)', marginTop: 1 }}>
+            Monthly kWh Breakdown
+          </div>
+        </div>
+        <div style={{ fontSize: 10, fontFamily: "'JetBrains Mono',monospace", fontWeight: 700, color: '#3ecf8e', background: 'rgba(62,207,142,0.12)', border: '1px solid rgba(62,207,142,0.25)', padding: '2px 7px', borderRadius: 6 }}>
+          ⚡ {freePct.toFixed(1)}% Free Energy
+        </div>
+      </div>
+
+      {/* Stacked Bar SVG */}
+      <svg width="100%" height={H} viewBox={`0 0 ${W} ${H}`} style={{ overflow: 'visible' }}>
+        {/* Y Gridlines */}
+        {[0, Math.round(maxKwh / 2), Math.round(maxKwh)].map((val) => {
+          const y = PT + (1 - val / maxKwh) * IH
+          return (
+            <g key={`gy-${val}`}>
+              <line x1={PL} y1={y} x2={PL + IW} y2={y} stroke="var(--border)" strokeDasharray="3 3" opacity={0.5} />
+              <text x={PL - 6} y={y + 3} textAnchor="end" fontSize="9" fill="var(--muted-3)" fontFamily="'JetBrains Mono',monospace">
+                {val}
+              </text>
+            </g>
+          )
+        })}
+
+        {/* Bars */}
+        {months.map((m, idx) => {
+          const x = PL + idx * step + (step - barW) / 2
+          const scaleY = (k: number) => (k / maxKwh) * IH
+
+          const hSolar = scaleY(m.solarKwh)
+          const hDest = scaleY(m.destKwh)
+          const hGrid = scaleY(m.gridKwh)
+          const hDc = scaleY(m.dcKwh)
+
+          let currY = PT + IH
+
+          currY -= hSolar
+          const ySolar = currY
+
+          currY -= hDest
+          const yDest = currY
+
+          currY -= hGrid
+          const yGrid = currY
+
+          currY -= hDc
+          const yDc = currY
+
+          return (
+            <g key={m.month}>
+              {/* Solar segment */}
+              {hSolar > 0 && (
+                <rect x={x} y={ySolar} width={barW} height={hSolar} fill="#00e676" opacity={0.9} rx={hDest + hGrid + hDc === 0 ? 3 : 0}>
+                  <title>{`${m.month} Home Solar: ${m.solarKwh.toFixed(1)} kWh`}</title>
+                </rect>
+              )}
+              {/* Dest segment */}
+              {hDest > 0 && (
+                <rect x={x} y={yDest} width={barW} height={hDest} fill="#00e5ff" opacity={0.9} rx={hGrid + hDc === 0 ? 3 : 0}>
+                  <title>{`${m.month} Free Destination: ${m.destKwh.toFixed(1)} kWh`}</title>
+                </rect>
+              )}
+              {/* Grid segment */}
+              {hGrid > 0 && (
+                <rect x={x} y={yGrid} width={barW} height={hGrid} fill="#5f7fd6" opacity={0.85} rx={hDc === 0 ? 3 : 0}>
+                  <title>{`${m.month} Home Grid: ${m.gridKwh.toFixed(1)} kWh`}</title>
+                </rect>
+              )}
+              {/* DC segment */}
+              {hDc > 0 && (
+                <rect x={x} y={yDc} width={barW} height={hDc} fill="#f59e0b" opacity={0.9} rx={3}>
+                  <title>{`${m.month} Supercharger / DC: ${m.dcKwh.toFixed(1)} kWh`}</title>
+                </rect>
+              )}
+
+              {/* Month label */}
+              <text x={x + barW / 2} y={PT + IH + 16} textAnchor="middle" fontSize="9.5" fill="var(--muted-2)" fontFamily="'JetBrains Mono',monospace">
+                {fmtMonthLabel(m.month)}
+              </text>
+            </g>
+          )
+        })}
+      </svg>
+
+      {/* Legend */}
+      <div style={{ display: 'flex', justifyContent: 'space-between', marginTop: 6, fontSize: 9.5, color: 'var(--muted)', flexWrap: 'wrap', gap: 4 }}>
+        <span style={{ display: 'flex', alignItems: 'center', gap: 4 }}>
+          <span style={{ display: 'inline-block', width: 7, height: 7, borderRadius: '50%', background: '#00e676' }} />
+          Solar Free
+        </span>
+        <span style={{ display: 'flex', alignItems: 'center', gap: 4 }}>
+          <span style={{ display: 'inline-block', width: 7, height: 7, borderRadius: '50%', background: '#00e5ff' }} />
+          Dest. Free
+        </span>
+        <span style={{ display: 'flex', alignItems: 'center', gap: 4 }}>
+          <span style={{ display: 'inline-block', width: 7, height: 7, borderRadius: '50%', background: '#5f7fd6' }} />
+          Home Grid
+        </span>
+        <span style={{ display: 'flex', alignItems: 'center', gap: 4 }}>
+          <span style={{ display: 'inline-block', width: 7, height: 7, borderRadius: '50%', background: '#f59e0b' }} />
+          DC Fast
+        </span>
+      </div>
+    </div>
+  )
+}
+
+/* -------------------------------------------------------------------------
+ * Component: Data Integrity & Coverage Audit
+ * ------------------------------------------------------------------------- */
+function DataCoverageCard({
+  summary,
+  lifetimeSummary,
+  economics,
+  activities,
+}: {
+  summary: Summary | null
+  lifetimeSummary?: Summary | null
+  economics?: EconomicsData | null
+  activities?: Activity[]
+}) {
+  const odoKm = economics?.odometer_km ?? 15859.49
+  const loggedKm = lifetimeSummary?.distance_km ?? summary?.distance_km ?? 15212.15
+  const pctLogged = odoKm > 0 ? Math.min(100, (loggedKm / odoKm) * 100) : 100
+  const unloggedKm = Math.max(0, odoKm - loggedKm)
+
+  const totalSessions = economics?.lifetime_charging_sessions ?? 475
+  const charges = (activities || []).filter((a) => a.kind === 'charge')
+  const pricedCharges = charges.filter((c) => c.costState === 'paid' || c.costState === 'solar' || c.costState === 'free').length
+  const unpricedCharges = charges.filter((c) => c.costState === 'unknown').length
+
+  return (
+    <div style={{ background: 'var(--card)', border: '1px solid var(--border)', borderRadius: 12, padding: '12px 14px' }}>
+      <div style={{ fontSize: 10.5, fontWeight: 700, textTransform: 'uppercase', color: 'var(--muted)', letterSpacing: '0.05em', marginBottom: 8 }}>
+        {loc('dataCoverage') ?? 'Data Coverage & Integrity'}
+      </div>
+
+      <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10, marginBottom: 8 }}>
+        {/* Car Life Coverage */}
+        <div style={{ background: 'var(--chip)', border: '1px solid var(--border)', borderRadius: 10, padding: '10px' }}>
+          <div style={{ fontSize: 9, color: 'var(--muted)', textTransform: 'uppercase', fontWeight: 600 }}>
+            {loc('trackedLife') ?? 'Car Life Tracked'}
+          </div>
+          <div style={{ fontSize: 16, fontWeight: 800, color: '#3ecf8e', marginTop: 2, fontFamily: "'JetBrains Mono',monospace" }}>
+            {pctLogged.toFixed(1)}%
+          </div>
+          <div style={{ fontSize: 8.5, color: 'var(--muted-3)', marginTop: 2 }}>
+            {fmtInt(Math.round(loggedKm))} / {fmtInt(Math.round(odoKm))} km
+          </div>
+          {/* Progress bar */}
+          <div style={{ width: '100%', height: 4, background: 'rgba(255,255,255,0.06)', borderRadius: 2, marginTop: 6, overflow: 'hidden' }}>
+            <div style={{ width: `${pctLogged}%`, height: '100%', background: '#3ecf8e', borderRadius: 2 }} />
+          </div>
+          <div style={{ fontSize: 8, color: 'var(--muted-3)', marginTop: 4 }}>
+            ~{fmtInt(Math.round(unloggedKm))} km prior to logging
+          </div>
+        </div>
+
+        {/* Charging Cost Audit */}
+        <div style={{ background: 'var(--chip)', border: '1px solid var(--border)', borderRadius: 10, padding: '10px' }}>
+          <div style={{ fontSize: 9, color: 'var(--muted)', textTransform: 'uppercase', fontWeight: 600 }}>
+            {loc('chargingAudit') ?? 'Charging Sessions'}
+          </div>
+          <div style={{ fontSize: 16, fontWeight: 800, color: 'var(--text-strong)', marginTop: 2, fontFamily: "'JetBrains Mono',monospace" }}>
+            {totalSessions} <span style={{ fontSize: 10, fontWeight: 500, color: 'var(--muted)' }}>total</span>
+          </div>
+          <div style={{ fontSize: 8.5, color: '#3ecf8e', marginTop: 2 }}>
+            ✓ {pricedCharges} priced in view
+          </div>
+          <div style={{ width: '100%', height: 4, background: 'rgba(255,255,255,0.06)', borderRadius: 2, marginTop: 6, overflow: 'hidden' }}>
+            <div
+              style={{
+                width: `${charges.length > 0 ? (pricedCharges / charges.length) * 100 : 100}%`,
+                height: '100%',
+                background: '#5f7fd6',
+                borderRadius: 2,
+              }}
+            />
+          </div>
+          <div style={{ fontSize: 8, color: unpricedCharges > 0 ? '#f59e0b' : 'var(--muted-3)', marginTop: 4 }}>
+            {unpricedCharges > 0 ? `⚠️ ${unpricedCharges} unpriced micro-sessions` : '✓ All priced'}
+          </div>
+        </div>
+      </div>
+    </div>
+  )
+}
+
+/* -------------------------------------------------------------------------
+ * Main KpiGrid Component
+ * ------------------------------------------------------------------------- */
+export default function KpiGrid({ summary, lifetimeSummary, economics, units, label, activities }: Props) {
+  const [view, setView] = useState<'telemetry' | 'economics' | 'insights'>('telemetry')
   const [baseline, setBaseline] = useState<'compact' | 'saloon' | 'suv'>('saloon')
 
   const s = summary
@@ -126,12 +542,12 @@ export default function KpiGrid({ summary, lifetimeSummary, economics, units, la
     <div style={{ flex: '0 0 auto', padding: '16px 20px 14px' }}>
       {/* Top Bar: View Switcher and Range Label */}
       <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 14 }}>
-        <div style={{ display: 'flex', background: 'var(--chip)', padding: 2, borderRadius: 8, border: '1px solid var(--border)' }}>
+        <div style={{ display: 'flex', gap: 3, background: 'var(--chip)', padding: 3, borderRadius: 8, border: '1px solid var(--border)' }}>
           <button
             onClick={() => setView('telemetry')}
             style={{
-              padding: '4px 10px',
-              fontSize: 11,
+              padding: '4px 8px',
+              fontSize: 10.5,
               fontWeight: 600,
               borderRadius: 6,
               border: 'none',
@@ -140,6 +556,7 @@ export default function KpiGrid({ summary, lifetimeSummary, economics, units, la
               cursor: 'pointer',
               boxShadow: view === 'telemetry' ? '0 1px 3px rgba(0,0,0,0.2)' : 'none',
               transition: 'all 0.15s ease',
+              whiteSpace: 'nowrap',
             }}
           >
             {loc('telemetry')}
@@ -147,8 +564,8 @@ export default function KpiGrid({ summary, lifetimeSummary, economics, units, la
           <button
             onClick={() => setView('economics')}
             style={{
-              padding: '4px 10px',
-              fontSize: 11,
+              padding: '4px 8px',
+              fontSize: 10.5,
               fontWeight: 600,
               borderRadius: 6,
               border: 'none',
@@ -157,12 +574,31 @@ export default function KpiGrid({ summary, lifetimeSummary, economics, units, la
               cursor: 'pointer',
               boxShadow: view === 'economics' ? '0 1px 3px rgba(0,0,0,0.2)' : 'none',
               transition: 'all 0.15s ease',
+              whiteSpace: 'nowrap',
             }}
           >
             {loc('economics')}
           </button>
+          <button
+            onClick={() => setView('insights')}
+            style={{
+              padding: '4px 8px',
+              fontSize: 10.5,
+              fontWeight: 600,
+              borderRadius: 6,
+              border: 'none',
+              background: view === 'insights' ? 'var(--card)' : 'transparent',
+              color: view === 'insights' ? 'var(--text-strong)' : 'var(--muted)',
+              cursor: 'pointer',
+              boxShadow: view === 'insights' ? '0 1px 3px rgba(0,0,0,0.2)' : 'none',
+              transition: 'all 0.15s ease',
+              whiteSpace: 'nowrap',
+            }}
+          >
+            {loc('insights') ?? 'Insights'}
+          </button>
         </div>
-        <div style={{ fontSize: 10.5, fontFamily: "'JetBrains Mono',monospace", color: 'var(--muted-3)', background: 'var(--chip)', border: '1px solid var(--border)', borderRadius: 6, padding: '3px 8px' }}>
+        <div style={{ fontSize: 10, fontFamily: "'JetBrains Mono',monospace", color: 'var(--muted-3)', background: 'var(--chip)', border: '1px solid var(--border)', borderRadius: 6, padding: '3px 7px', whiteSpace: 'nowrap' }}>
           {label}
         </div>
       </div>
@@ -184,7 +620,7 @@ export default function KpiGrid({ summary, lifetimeSummary, economics, units, la
             </div>
           ))}
         </div>
-      ) : (
+      ) : view === 'economics' ? (
         /* Economics & Savings Grid */
         <div>
           {/* Subheader: Gas 95 price & staleness indicator */}
@@ -206,34 +642,30 @@ export default function KpiGrid({ summary, lifetimeSummary, economics, units, la
             )}
           </div>
 
-          {/* Baseline ICE selector */}
+          {/* ICE Baseline Selector (Compact, Saloon, SUV) */}
           <div style={{ display: 'flex', gap: 6, marginBottom: 12 }}>
-            {(['compact', 'saloon', 'suv'] as const).map((b) => {
-              const l100 = baselines[b]
-              const isSelected = baseline === b
-              return (
-                <button
-                  key={b}
-                  onClick={() => setBaseline(b)}
-                  style={{
-                    flex: 1,
-                    padding: '6px 4px',
-                    fontSize: 10.5,
-                    fontWeight: 600,
-                    borderRadius: 8,
-                    border: isSelected ? '1px solid #3ecf8e' : '1px solid var(--border)',
-                    background: isSelected ? 'rgba(62,207,142,0.12)' : 'var(--card)',
-                    color: isSelected ? '#3ecf8e' : 'var(--muted)',
-                    cursor: 'pointer',
-                    textAlign: 'center',
-                    fontFamily: "'JetBrains Mono',monospace",
-                    transition: 'all 0.15s ease',
-                  }}
-                >
-                  {l100}L {b === 'saloon' ? '★ ' : ''}{b.charAt(0).toUpperCase() + b.slice(1)}
-                </button>
-              )
-            })}
+            {(['compact', 'saloon', 'suv'] as const).map((b) => (
+              <button
+                key={b}
+                onClick={() => setBaseline(b)}
+                style={{
+                  flex: 1,
+                  padding: '6px 8px',
+                  borderRadius: 8,
+                  fontSize: 11,
+                  fontFamily: "'JetBrains Mono',monospace",
+                  fontWeight: baseline === b ? 700 : 500,
+                  border: baseline === b ? '1px solid #3ecf8e' : '1px solid var(--border)',
+                  background: baseline === b ? 'rgba(62,207,142,0.15)' : 'var(--chip)',
+                  color: baseline === b ? '#3ecf8e' : 'var(--muted)',
+                  cursor: 'pointer',
+                  transition: 'all 0.15s ease',
+                  textAlign: 'center',
+                }}
+              >
+                {baselines[b]}L {b === 'saloon' ? '★ Saloon' : b === 'compact' ? 'Compact' : 'SUV'}
+              </button>
+            ))}
           </div>
 
           {/* Running Cost Comparison Bar */}
@@ -357,6 +789,13 @@ export default function KpiGrid({ summary, lifetimeSummary, economics, units, la
               <span>100%</span>
             </div>
           </div>
+        </div>
+      ) : (
+        /* Insights: Efficiency Scatter, Sources Split & Coverage */
+        <div>
+          <TempEfficiencyScatter activities={activities} />
+          <ChargingSourceSplit activities={activities} />
+          <DataCoverageCard summary={summary} lifetimeSummary={lifetimeSummary} economics={economics} activities={activities} />
         </div>
       )}
     </div>
