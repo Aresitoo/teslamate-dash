@@ -134,10 +134,11 @@ GROUP BY 1`
 		return s, err
 	}
 
-	// Charging: bucketed energy and session count.
+	// Charging: bucketed energy, session count and cost.
 	const qCharges = `
 SELECT width_bucket(extract(epoch FROM start_date)::float8, $1, $2, $3),
-       COALESCE(sum(charge_energy_added),0)::float8, count(*)
+       COALESCE(sum(charge_energy_added),0)::float8, count(*),
+       COALESCE(sum(cost),0)::float8
 FROM charging_processes
 WHERE start_date >= $4 AND start_date < $5 AND ($6::int IS NULL OR car_id = $6)
 GROUP BY 1`
@@ -148,17 +149,19 @@ GROUP BY 1`
 	}
 	for rows.Next() {
 		var b, n int
-		var kwh float64
-		if err := rows.Scan(&b, &kwh, &n); err != nil {
+		var kwh, cost float64
+		if err := rows.Scan(&b, &kwh, &n, &cost); err != nil {
 			rows.Close()
 			return s, err
 		}
 		s.EnergyKWh += kwh
 		s.Sessions += n
+		s.CostEur += cost
 		if i := clampBucket(b); i >= 0 {
 			s.Sparklines.Energy[i] += kwh
 		}
 	}
+	s.CostEur = math.Round(s.CostEur*100) / 100
 	rows.Close()
 	if err := rows.Err(); err != nil {
 		return s, err

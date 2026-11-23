@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { api, type Activity, type AppConfig, type Car, type Summary, type Window } from './api'
+import { api, type Activity, type AppConfig, type Car, type EconomicsData, type Summary, type Window } from './api'
 import { daysAgo, isoDay, rangeLabel, type RangeKey } from './format'
 import { loc } from './localization'
 import Header from './components/Header'
@@ -58,6 +58,8 @@ export default function App() {
   const featuredDoneRef = useRef(false)
 
   const [summary, setSummary] = useState<Summary | null>(null)
+  const [lifetimeSummary, setLifetimeSummary] = useState<Summary | null>(null)
+  const [economics, setEconomics] = useState<EconomicsData | null>(null)
   const [activities, setActivities] = useState<Activity[]>([])
   const [historyLoading, setHistoryLoading] = useState(false)
   const [fitVersion, setFitVersion] = useState(0)
@@ -132,6 +134,50 @@ export default function App() {
     })()
     return () => {
       stale = true
+    }
+  }, [config, carId, win])
+
+  useEffect(() => {
+    if (carId != null) {
+      api.summary(carId, {}).then(setLifetimeSummary).catch(() => {})
+    }
+  }, [carId])
+
+  useEffect(() => {
+    api.economics().then(setEconomics).catch(() => {})
+  }, [])
+
+  // Periodic background refresh (every 60s) and on window focus for live updates
+  useEffect(() => {
+    if (!config) return
+    const refresh = async () => {
+      try {
+        const [s, first, econ] = await Promise.all([
+          api.summary(carId, win),
+          api.activities(carId, win),
+          api.economics(),
+        ])
+        setSummary(s)
+        setEconomics(econ)
+        if (first && first.length > 0) {
+          setActivities((prev) => {
+            const seen = new Set(prev.map((a) => a.id))
+            const newOnes = first.filter((a) => !seen.has(a.id))
+            if (newOnes.length > 0) {
+              return [...newOnes, ...prev]
+            }
+            return prev
+          })
+        }
+      } catch {
+        // silent background refresh catch
+      }
+    }
+    const timer = setInterval(refresh, 60_000)
+    window.addEventListener('focus', refresh)
+    return () => {
+      clearInterval(timer)
+      window.removeEventListener('focus', refresh)
     }
   }, [config, carId, win])
 
@@ -234,6 +280,8 @@ export default function App() {
         <aside style={{ flex: '0 0 auto', width: 400, background: 'var(--panel)', borderRight: '1px solid var(--border)', display: 'flex', flexDirection: 'column', minHeight: 0 }}>
           <KpiGrid
             summary={summary}
+            lifetimeSummary={lifetimeSummary}
+            economics={economics}
             units={units}
             label={rangeLabel(range, applied.from, applied.to, activities)}
           />

@@ -173,11 +173,13 @@ func (s *demoStore) totals(from, to time.Time) Summary {
 			continue
 		}
 		out.EnergyKWh += c.kwh
+		out.CostEur += c.kwh * 0.38
 		out.Sessions++
 		out.Sparklines.Energy[bucket(c.start)] += c.kwh
 	}
 	out.DistanceKm = round1(out.DistanceKm)
 	out.EnergyKWh = round1(out.EnergyKWh)
+	out.CostEur = round1(out.CostEur)
 	out.EfficiencyWhKm = efficiencyWhKm(out.EnergyKWh, out.DistanceKm)
 	for i := 0; i < sparkBuckets; i++ {
 		out.Sparklines.Efficiency[i] = efficiencyWhKm(out.Sparklines.Energy[i], out.Sparklines.Distance[i])

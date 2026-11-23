@@ -186,7 +186,7 @@ export default function DetailPanel({ id, units, onClose, onPrev, onNext }: Prop
                   <StatCard label={loc('duration')} value={fmtHShort(d.durMin)} unit="" />
                   <StatCard label={loc('rangeAdded')} value={fmtInt(kmToUnit(d.rangeAddedKm ?? 0, units))} unit={units} />
                   <StatCard label={loc('cost')} value={costVal} unit={costUnit} />
-                  <StatCard label={loc('avgRate')} value={rateVal} unit={rateUnit} />
+                  <StatCard label={loc('gridRate')} value={rateVal} unit={rateUnit} />
                   <StatCard label={loc('chargerEff')} value={d.chargerEff != null ? `${d.chargerEff}` : '—'} unit={d.chargerEff != null ? '%' : ''} />
                   <StatCard label={loc('peak')} value={Math.round(d.peakKw ?? 0)} unit="kW" />
                   <StatCard label={loc('average')} value={Math.round(d.avgKw ?? 0)} unit="kW" />

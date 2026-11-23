@@ -3,6 +3,7 @@ package main
 import (
 	"encoding/json"
 	"net/http"
+	"os"
 	"strconv"
 	"sync"
 	"time"
@@ -17,6 +18,34 @@ const (
 
 func registerAPI(mux *http.ServeMux, s Store, cfg Config) {
 	cache := newRespCache()
+
+	mux.HandleFunc("/api/economics", func(w http.ResponseWriter, r *http.Request) {
+		paths := []string{"/econ/economics.json", "./econ/economics.json", "../econ/economics.json"}
+		for _, p := range paths {
+			if data, err := os.ReadFile(p); err == nil {
+				w.Header().Set("Content-Type", "application/json; charset=utf-8")
+				w.WriteHeader(http.StatusOK)
+				_, _ = w.Write(data)
+				return
+			}
+		}
+		writeJSON(w, http.StatusOK, map[string]any{
+			"generated_at":           time.Now().UTC().Format(time.RFC3339),
+			"fuel_price_gasolina_95": 1.569,
+			"currency":               "EUR",
+			"baselines": map[string]float64{
+				"compact": 4.5,
+				"saloon":  6.0,
+				"suv":     7.5,
+			},
+			"default_baseline": "saloon",
+			"vehicle": map[string]any{
+				"gross_price": 36050.0,
+				"grants":      8150.0,
+				"net_price":   27900.0,
+			},
+		})
+	})
 
 	mux.HandleFunc("/api/config", func(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusOK, map[string]any{

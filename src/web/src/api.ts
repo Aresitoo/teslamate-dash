@@ -19,6 +19,7 @@ export type Summary = {
   distance_km: number
   drives: number
   energy_kwh: number
+  cost_eur: number
   efficiency_wh_km: number
   sessions: number
   deltas: Deltas | null
@@ -27,6 +28,40 @@ export type Summary = {
     drives: number[]
     energy: number[]
     efficiency: number[]
+  }
+}
+
+export type EconomicsData = {
+  _documentation?: {
+    formulas: Record<string, string>
+    source: string
+    security: string
+  }
+  generated_at: string
+  price_source?: 'live' | 'fallback'
+  fuel_price_gasolina_95: number
+  fuel_price_updated_at?: string | null
+  odometer_km?: number
+  lifetime_charging_cost_eur?: number
+  lifetime_energy_added_kwh?: number
+  lifetime_charging_sessions?: number
+  currency: string
+  baselines: {
+    compact: number
+    saloon: number
+    suv: number
+  }
+  default_baseline: string
+  vehicle: {
+    gross_price: number
+    grants: number
+    net_price: number
+    bbva_monthly_cuota?: number
+    bbva_nominal_rate?: number
+    target_payoff_month?: string
+    target_payoff_principal?: number
+    interest_avoided?: number
+    target_pace_km_mo?: number
   }
 }
 
@@ -99,4 +134,5 @@ export const api = {
   activities: (carId: number | null, win: Window, before?: string) =>
     get<Activity[]>(`/api/activities${query(carId, win, before ? { before } : {})}`),
   detail: (id: string) => get<ActivityDetail>(`/api/activities/${encodeURIComponent(id)}`),
+  economics: () => get<EconomicsData>('/api/economics'),
 }

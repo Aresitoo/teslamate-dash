@@ -51,6 +51,7 @@ type Summary struct {
 	DistanceKm     float64    `json:"distance_km"`
 	Drives         int        `json:"drives"`
 	EnergyKWh      float64    `json:"energy_kwh"`
+	CostEur        float64    `json:"cost_eur"`
 	EfficiencyWhKm float64    `json:"efficiency_wh_km"`
 	Sessions       int        `json:"sessions"`
 	Deltas         *Deltas    `json:"deltas"`

@@ -96,5 +96,17 @@
   "chargerEff": "Eff.",
   "elevation": "Elevation",
   "solarFree": "Solar Free",
-  "free": "Free"
+  "free": "Free",
+  "gridRate": "Grid Rate",
+  "economics": "Economics & Savings",
+  "telemetry": "Telemetry",
+  "netSaved": "Net Money Saved",
+  "petrolDisplaced": "Petrol Displaced",
+  "emissionsAvoided": "Emissions Avoided",
+  "amortization": "Amortization",
+  "recouped": "Recouped",
+  "iceBaseline": "ICE Baseline",
+  "gas95": "Gas 95",
+  "cheaper": "Cheaper",
+  "staleData": "Stale (>24h)"
 }
