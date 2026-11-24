@@ -117,13 +117,13 @@ function TempEfficiencyScatter({ activities }: { activities?: Activity[] }) {
   return (
     <div style={{ background: 'var(--card)', border: '1px solid var(--border)', borderRadius: 12, padding: '10px 12px' }}>
       {/* Header */}
-      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 6 }}>
-        <div style={{ display: 'flex', alignItems: 'baseline', gap: 6 }}>
-          <span style={{ fontSize: 10.5, fontWeight: 700, textTransform: 'uppercase', color: 'var(--muted)', letterSpacing: '0.05em' }}>
-            {loc('tempVsEff') ?? 'Temperature vs Efficiency'}
+      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 6, minHeight: 22 }}>
+        <div style={{ display: 'flex', alignItems: 'baseline', gap: 5, whiteSpace: 'nowrap', flexShrink: 1, minWidth: 0 }}>
+          <span style={{ fontSize: 10.5, fontWeight: 700, textTransform: 'uppercase', color: 'var(--muted)', letterSpacing: '0.05em', whiteSpace: 'nowrap' }}>
+            {loc('tempVsEff') ?? 'Temp vs Efficiency'}
           </span>
-          <span style={{ fontSize: 9.5, color: 'var(--muted-3)', fontFamily: "'JetBrains Mono',monospace" }}>
-            ({drives.length} drives)
+          <span style={{ fontSize: 9, color: 'var(--muted-3)', fontFamily: "'JetBrains Mono',monospace", whiteSpace: 'nowrap' }}>
+            ({drives.length})
           </span>
         </div>
         <div
@@ -139,14 +139,16 @@ function TempEfficiencyScatter({ activities }: { activities?: Activity[] }) {
             border: '1px solid var(--border-type-active)',
             padding: '2px 7px',
             borderRadius: 6,
+            whiteSpace: 'nowrap',
+            flexShrink: 0,
           }}
         >
-          <svg width="10" height="10" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" style={{ color: slope < 0 ? '#38bdf8' : '#f59e0b' }}>
+          <svg width="10" height="10" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" style={{ color: slope < 0 ? '#38bdf8' : '#f59e0b', flexShrink: 0 }}>
             <path d="M9.5 7.5V3.5a1.5 1.5 0 0 0-3 0v4a3 3 0 1 0 3 0z" />
             <circle cx="8" cy="11.5" r="1.2" fill="currentColor" />
           </svg>
-          <span>
-            {slope < 0 ? `+${coldPenalty10C} Wh/km per 10°C drop` : `+${slope.toFixed(1)} Wh/km per °C`}
+          <span style={{ whiteSpace: 'nowrap' }}>
+            {slope < 0 ? `+${coldPenalty10C} Wh/km / -10°C` : `+${slope.toFixed(1)} Wh/km / °C`}
           </span>
         </div>
       </div>
