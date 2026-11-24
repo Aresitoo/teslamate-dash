@@ -44,6 +44,8 @@ function Delta({ value, invert }: { value: number | undefined; invert?: boolean 
  * Component: Temperature vs. Efficiency Scatter Plot (Pure SVG)
  * ------------------------------------------------------------------------- */
 function TempEfficiencyScatter({ activities }: { activities?: Activity[] }) {
+  const [hoveredDrive, setHoveredDrive] = useState<Activity | null>(null)
+
   const drives = (activities || []).filter(
     (a) => a.kind === 'drive' && a.outsideTemp != null && a.effWhKm != null && (a.km || 0) >= 1.5 && a.effWhKm >= 70 && a.effWhKm <= 350
   )
@@ -70,6 +72,7 @@ function TempEfficiencyScatter({ activities }: { activities?: Activity[] }) {
   const n = drives.length
   const sx = temps.reduce((a, b) => a + b, 0)
   const sy = effs.reduce((a, b) => a + b, 0)
+  const avgEff = Math.round(sy / (n || 1))
   const sxy = drives.reduce((sum, d) => sum + d.outsideTemp! * d.effWhKm!, 0)
   const sxx = temps.reduce((sum, t) => sum + t * t, 0)
   const denom = n * sxx - sx * sx
@@ -96,6 +99,14 @@ function TempEfficiencyScatter({ activities }: { activities?: Activity[] }) {
   const regX2 = xCoord(maxX)
   const regY2 = yCoord(intercept + slope * maxX)
 
+  // Average efficiency baseline Y
+  const avgY = yCoord(avgEff)
+
+  // Optimal zone (18°C to 22°C)
+  const optX1 = Math.max(PL, xCoord(18))
+  const optX2 = Math.min(PL + IW, xCoord(22))
+  const optW = Math.max(0, optX2 - optX1)
+
   // Y-axis grid lines (3 steps)
   const midE = Math.round((minE + maxE) / 2)
   const yTicks = [minE, midE, maxE]
@@ -106,7 +117,7 @@ function TempEfficiencyScatter({ activities }: { activities?: Activity[] }) {
   return (
     <div style={{ background: 'var(--card)', border: '1px solid var(--border)', borderRadius: 12, padding: '10px 12px' }}>
       {/* Header */}
-      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'baseline', marginBottom: 4 }}>
+      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 6 }}>
         <div style={{ display: 'flex', alignItems: 'baseline', gap: 6 }}>
           <span style={{ fontSize: 10.5, fontWeight: 700, textTransform: 'uppercase', color: 'var(--muted)', letterSpacing: '0.05em' }}>
             {loc('tempVsEff') ?? 'Temperature vs Efficiency'}
@@ -115,13 +126,85 @@ function TempEfficiencyScatter({ activities }: { activities?: Activity[] }) {
             ({drives.length} drives)
           </span>
         </div>
-        <div style={{ fontSize: 10, fontFamily: "'JetBrains Mono',monospace", fontWeight: 700, color: slope < 0 ? '#3ecf8e' : '#f59e0b', background: 'rgba(62,207,142,0.12)', border: '1px solid rgba(62,207,142,0.25)', padding: '1px 6px', borderRadius: 5 }}>
-          {slope < 0 ? `❄️ +${coldPenalty10C} Wh/km per 10°C drop` : `${slope.toFixed(1)} Wh/km/°C`}
+        <div
+          style={{
+            display: 'inline-flex',
+            alignItems: 'center',
+            gap: 4.5,
+            fontSize: 9.5,
+            fontFamily: "'JetBrains Mono',monospace",
+            fontWeight: 600,
+            color: 'var(--type-active-text)',
+            background: 'var(--type-active)',
+            border: '1px solid var(--border-type-active)',
+            padding: '2px 7px',
+            borderRadius: 6,
+          }}
+        >
+          <svg width="10" height="10" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" style={{ color: slope < 0 ? '#38bdf8' : '#f59e0b' }}>
+            <path d="M9.5 7.5V3.5a1.5 1.5 0 0 0-3 0v4a3 3 0 1 0 3 0z" />
+            <circle cx="8" cy="11.5" r="1.2" fill="currentColor" />
+          </svg>
+          <span>
+            {slope < 0 ? `+${coldPenalty10C} Wh/km per 10°C drop` : `+${slope.toFixed(1)} Wh/km per °C`}
+          </span>
         </div>
       </div>
 
       {/* SVG Scatter Plot */}
       <svg width="100%" height={H} viewBox={`0 0 ${W} ${H}`} style={{ overflow: 'visible' }}>
+        {/* Optimal Climate Sweet Spot (18°C–22°C) */}
+        {optW > 0 && (
+          <g>
+            <rect
+              x={optX1}
+              y={PT}
+              width={optW}
+              height={IH}
+              fill="var(--type-active)"
+              fillOpacity={0.35}
+              rx={3}
+            />
+            <text
+              x={optX1 + optW / 2}
+              y={PT + 10}
+              textAnchor="middle"
+              fontSize="7"
+              fill="var(--muted-3)"
+              fontFamily="'JetBrains Mono',monospace"
+              letterSpacing="0.04em"
+            >
+              18–22°C OPTIMAL
+            </text>
+          </g>
+        )}
+
+        {/* Fleet Average Baseline */}
+        {avgY >= PT && avgY <= PT + IH && (
+          <g>
+            <line
+              x1={PL}
+              y1={avgY}
+              x2={PL + IW}
+              y2={avgY}
+              stroke="var(--border)"
+              strokeWidth="1"
+              strokeDasharray="2 2"
+              opacity={0.7}
+            />
+            <text
+              x={PL + IW - 2}
+              y={avgY - 3}
+              textAnchor="end"
+              fontSize="7.5"
+              fill="var(--muted-3)"
+              fontFamily="'JetBrains Mono',monospace"
+            >
+              avg {avgEff}
+            </text>
+          </g>
+        )}
+
         {/* Horizontal gridlines */}
         {yTicks.map((val) => {
           const y = yCoord(val)
@@ -149,23 +232,26 @@ function TempEfficiencyScatter({ activities }: { activities?: Activity[] }) {
         })}
 
         {/* Regression Line */}
-        <line x1={regX1} y1={regY1} x2={regX2} y2={regY2} stroke="#f59e0b" strokeWidth="2" strokeDasharray="4 3" opacity={0.85} />
+        <line x1={regX1} y1={regY1} x2={regX2} y2={regY2} stroke="#f59e0b" strokeWidth="1.8" strokeDasharray="4 3" opacity={0.85} />
 
         {/* Scatter Dots */}
         {drives.map((d) => {
           const cx = xCoord(d.outsideTemp!)
           const cy = yCoord(d.effWhKm!)
+          const isHovered = hoveredDrive?.id === d.id
           return (
             <circle
               key={d.id}
               cx={cx}
               cy={cy}
-              r="3.2"
-              fill="#3ecf8e"
-              fillOpacity={0.65}
-              stroke="#131b2e"
-              strokeWidth="0.8"
-              style={{ cursor: 'pointer' }}
+              r={isHovered ? 4.5 : 3.2}
+              fill={isHovered ? '#6ee7b7' : '#3ecf8e'}
+              fillOpacity={isHovered ? 1 : 0.65}
+              stroke={isHovered ? '#ffffff' : '#131b2e'}
+              strokeWidth={isHovered ? 1.2 : 0.8}
+              style={{ cursor: 'pointer', transition: 'r 0.1s ease, fill 0.1s ease' }}
+              onMouseEnter={() => setHoveredDrive(d)}
+              onMouseLeave={() => setHoveredDrive(null)}
             >
               <title>{`${d.title || 'Drive'}: ${d.outsideTemp?.toFixed(1)}°C · ${d.effWhKm} Wh/km (${d.km?.toFixed(1)} km)`}</title>
             </circle>
@@ -173,11 +259,21 @@ function TempEfficiencyScatter({ activities }: { activities?: Activity[] }) {
         })}
       </svg>
 
-      <div style={{ display: 'flex', justifyContent: 'space-between', marginTop: 2, fontSize: 8.5, color: 'var(--muted-3)', fontFamily: "'JetBrains Mono',monospace" }}>
-        <span>Y: Wh/km</span>
-        <span style={{ color: '#f59e0b' }}>--- Fitted Heat Pump Trendline</span>
-        <span>X: Temp (°C)</span>
-      </div>
+      {/* Footer / Interactive Inspector */}
+      {hoveredDrive ? (
+        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginTop: 3, padding: '3px 8px', background: 'var(--type-active)', borderRadius: 5, fontSize: 9, fontFamily: "'JetBrains Mono',monospace", color: 'var(--text-strong)' }}>
+          <span style={{ fontWeight: 600, color: 'var(--type-active-text)' }}>{hoveredDrive.title || 'Drive'}</span>
+          <span>
+            {hoveredDrive.outsideTemp?.toFixed(1)}°C · <strong style={{ color: '#3ecf8e' }}>{hoveredDrive.effWhKm} Wh/km</strong> · {hoveredDrive.km?.toFixed(1)} km
+          </span>
+        </div>
+      ) : (
+        <div style={{ display: 'flex', justifyContent: 'space-between', marginTop: 3, fontSize: 8.5, color: 'var(--muted-3)', fontFamily: "'JetBrains Mono',monospace" }}>
+          <span>Y: Wh/km</span>
+          <span style={{ color: '#f59e0b' }}>--- Efficiency Trendline</span>
+          <span>X: Temp (°C)</span>
+        </div>
+      )}
     </div>
   )
 }
