@@ -802,7 +802,7 @@ function StandbyDrainPanel({ standby, loading }: { standby: StandbyDrain | null;
             {standby.total_kwh} <span style={{ fontSize: 12, color: 'var(--muted)' }}>kWh</span>
           </div>
           <div style={{ fontSize: 11, color: 'var(--muted-2)', marginTop: 2 }}>
-            {standby.total_cost_eur.toFixed(2)} € estimated cost
+            {standby.total_cost_eur.toFixed(2)} € real charging cost
           </div>
         </div>
 
@@ -858,7 +858,7 @@ function StandbyDrainPanel({ standby, loading }: { standby: StandbyDrain | null;
                 {standby.home_sleep_kwh} <span style={{ fontSize: 11, color: 'var(--muted)' }}>kWh</span>
               </div>
               <div style={{ fontSize: 11, color: 'var(--muted-2)' }}>
-                {standby.home_sleep_cost_eur.toFixed(2)} € (at ~0.15 €/kWh)
+                {standby.home_sleep_cost_eur.toFixed(2)} € (at ~{(standby.home_rate_eur ?? 0.022).toFixed(3)} €/kWh real)
               </div>
             </div>
             <div style={{ textAlign: 'right' }}>
@@ -897,7 +897,7 @@ function StandbyDrainPanel({ standby, loading }: { standby: StandbyDrain | null;
                 {standby.away_sentry_kwh} <span style={{ fontSize: 11, color: 'var(--muted)' }}>kWh</span>
               </div>
               <div style={{ fontSize: 11, color: 'var(--muted-2)' }}>
-                {standby.away_sentry_cost_eur.toFixed(2)} € (at ~0.35 €/kWh)
+                {standby.away_sentry_cost_eur.toFixed(2)} € (at ~{(standby.away_rate_eur ?? 0.177).toFixed(3)} €/kWh real)
               </div>
             </div>
             <div style={{ textAlign: 'right' }}>

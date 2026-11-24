@@ -694,8 +694,35 @@ WHERE v.duration >= 3600
 		return out, err
 	}
 
-	out.HomeSleepCost = math.Round(out.HomeSleepKWh*0.15*100) / 100
-	out.AwaySentryCost = math.Round(out.AwaySentryKWh*0.35*100) / 100
+	// Query dynamic weighted average charging rates from actual charging sessions
+	const qRates = `
+SELECT 
+    COALESCE(SUM(CASE WHEN gf.name = 'Home' THEN c.cost ELSE 0 END), 0)::float8,
+    COALESCE(SUM(CASE WHEN gf.name = 'Home' THEN c.charge_energy_added ELSE 0 END), 0)::float8,
+    COALESCE(SUM(CASE WHEN gf.name != 'Home' OR gf.name IS NULL THEN c.cost ELSE 0 END), 0)::float8,
+    COALESCE(SUM(CASE WHEN gf.name != 'Home' OR gf.name IS NULL THEN c.charge_energy_added ELSE 0 END), 0)::float8
+FROM charging_processes c
+LEFT JOIN geofences gf ON c.geofence_id = gf.id
+WHERE ($3::int IS NULL OR c.car_id = $3)
+  AND c.start_date >= $1 AND c.start_date < $2;`
+
+	var homeCost, homeKwh, awayCost, awayKwh float64
+	_ = d.pool.QueryRow(ctx, qRates, from, to, r.CarID).Scan(&homeCost, &homeKwh, &awayCost, &awayKwh)
+
+	homeRate := 0.0217 // all-time empirical baseline fallback
+	if homeKwh > 0 && homeCost >= 0 {
+		homeRate = homeCost / homeKwh
+	}
+
+	awayRate := 0.1766 // all-time empirical baseline fallback
+	if awayKwh > 0 && awayCost > 0 {
+		awayRate = awayCost / awayKwh
+	}
+
+	out.HomeRateEur = math.Round(homeRate*1000) / 1000
+	out.AwayRateEur = math.Round(awayRate*1000) / 1000
+	out.HomeSleepCost = math.Round(out.HomeSleepKWh*homeRate*100) / 100
+	out.AwaySentryCost = math.Round(out.AwaySentryKWh*awayRate*100) / 100
 	out.TotalCostEur = math.Round((out.HomeSleepCost+out.AwaySentryCost)*100) / 100
 
 	if out.ParkedHours > 0 {

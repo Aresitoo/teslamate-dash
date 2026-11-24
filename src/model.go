@@ -39,6 +39,8 @@ type StandbyDrain struct {
 	AwaySentryCost  float64 `json:"away_sentry_cost_eur"`
 	AvgWatts        float64 `json:"avg_watts"`
 	SessionsCount   int     `json:"sessions_count"`
+	HomeRateEur     float64 `json:"home_rate_eur"`
+	AwayRateEur     float64 `json:"away_rate_eur"`
 }
 
 type Store interface {

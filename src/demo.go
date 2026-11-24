@@ -346,5 +346,9 @@ func (d *demoStore) Standby(ctx context.Context, r Range) (StandbyDrain, error) 
 		AwaySentryCost:  0.42,
 		AvgWatts:        14.6,
 		SessionsCount:   35,
+
+		HomeRateEur:     0.022,
+
+		AwayRateEur:     0.177,
 	}, nil
 }

@@ -11,6 +11,8 @@ export type StandbyDrain = {
   away_sentry_cost_eur: number
   avg_watts: number
   sessions_count: number
+  home_rate_eur?: number
+  away_rate_eur?: number
 }
 
 export type AppConfig = {
