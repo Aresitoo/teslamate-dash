@@ -1,5 +1,7 @@
 import { useState, useRef } from 'react'
-import type { Activity, EconomicsData, Summary } from '../api'
+import type { Activity, EconomicsData, Summary, StandbyDrain, Window } from '../api'
+import { api } from '../api'
+import { useEffect } from 'react'
 import { fmtInt, kmToUnit } from '../format'
 import { loc } from '../localization'
 
@@ -11,6 +13,8 @@ type Props = {
   label: string
   activities?: Activity[]
   onSelectActivity?: (id: string) => void
+  carId?: number | null
+  win?: Window
 }
 
 function Sparkline({ values, color }: { values: number[]; color: string }) {
@@ -752,9 +756,180 @@ function DataCoverageCard({
 /* -------------------------------------------------------------------------
  * Main KpiGrid Component
  * ------------------------------------------------------------------------- */
-export default function KpiGrid({ summary, lifetimeSummary, economics, units, label, activities, onSelectActivity }: Props) {
+
+/* -------------------------------------------------------------------------
+ * Component: Standby & Sentry Drain Breakdown
+ * ------------------------------------------------------------------------- */
+function StandbyDrainPanel({ standby, loading }: { standby: StandbyDrain | null; loading: boolean }) {
+  if (loading) {
+    return (
+      <div style={{ textAlign: 'center', padding: '40px 0', color: 'var(--muted)', fontSize: 12 }}>
+        Computing phantom standby drain…
+      </div>
+    )
+  }
+  if (!standby) {
+    return (
+      <div style={{ textAlign: 'center', padding: '40px 0', color: 'var(--muted)', fontSize: 12 }}>
+        No standby telemetry for this period.
+      </div>
+    )
+  }
+
+  const homeDraw = standby.home_sleep_hours > 0 ? Math.round((standby.home_sleep_kwh / standby.home_sleep_hours) * 1000) : 13
+  const awayDraw = standby.away_sentry_hours > 0 ? Math.round((standby.away_sentry_kwh / standby.away_sentry_hours) * 1000) : 235
+  const sleepPct = standby.parked_hours > 0 ? Math.round((standby.home_sleep_hours / standby.parked_hours) * 100) : 98
+
+  return (
+    <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
+      {/* Top Banner KPI */}
+      <div
+        style={{
+          display: 'grid',
+          gridTemplateColumns: 'repeat(auto-fit, minmax(130px, 1fr))',
+          gap: 10,
+          background: 'var(--card)',
+          border: '1px solid var(--border)',
+          borderRadius: 12,
+          padding: '12px 14px',
+        }}
+      >
+        <div>
+          <div style={{ fontSize: 9.5, fontWeight: 600, color: 'var(--muted)', textTransform: 'uppercase', letterSpacing: '0.05em' }}>
+            Total Standby Loss
+          </div>
+          <div style={{ fontFamily: "'JetBrains Mono',monospace", fontSize: 20, fontWeight: 700, color: '#ffb74d', marginTop: 2 }}>
+            {standby.total_kwh} <span style={{ fontSize: 12, color: 'var(--muted)' }}>kWh</span>
+          </div>
+          <div style={{ fontSize: 11, color: 'var(--muted-2)', marginTop: 2 }}>
+            {standby.total_cost_eur.toFixed(2)} € estimated cost
+          </div>
+        </div>
+
+        <div>
+          <div style={{ fontSize: 9.5, fontWeight: 600, color: 'var(--muted)', textTransform: 'uppercase', letterSpacing: '0.05em' }}>
+            Total Parked Time
+          </div>
+          <div style={{ fontFamily: "'JetBrains Mono',monospace", fontSize: 20, fontWeight: 700, color: 'var(--text-strong)', marginTop: 2 }}>
+            {fmtInt(Math.round(standby.parked_hours))} <span style={{ fontSize: 12, color: 'var(--muted)' }}>hrs</span>
+          </div>
+          <div style={{ fontSize: 11, color: 'var(--muted-2)', marginTop: 2 }}>
+            {standby.sessions_count} park sessions
+          </div>
+        </div>
+
+        <div>
+          <div style={{ fontSize: 9.5, fontWeight: 600, color: 'var(--muted)', textTransform: 'uppercase', letterSpacing: '0.05em' }}>
+            Average Drain Rate
+          </div>
+          <div style={{ fontFamily: "'JetBrains Mono',monospace", fontSize: 20, fontWeight: 700, color: standby.avg_watts < 25 ? '#3ecf8e' : '#ffb74d', marginTop: 2 }}>
+            {standby.avg_watts} <span style={{ fontSize: 12, color: 'var(--muted)' }}>W</span>
+          </div>
+          <div style={{ fontSize: 11, color: '#3ecf8e', marginTop: 2 }}>
+            {sleepPct}% parked time asleep
+          </div>
+        </div>
+      </div>
+
+      {/* Split Comparison: Home Sleep vs Away/Sentry */}
+      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(240px, 1fr))', gap: 10 }}>
+        {/* Home Sleep Card */}
+        <div
+          style={{
+            background: 'var(--card)',
+            border: '1px solid var(--border)',
+            borderRadius: 12,
+            padding: '12px 14px',
+            position: 'relative',
+          }}
+        >
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 8 }}>
+            <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+              <span style={{ fontSize: 14 }}>🏠</span>
+              <span style={{ fontSize: 12, fontWeight: 700, color: 'var(--text-strong)' }}>Home Deep Sleep</span>
+            </div>
+            <span style={{ fontSize: 9.5, padding: '2px 6px', borderRadius: 4, background: 'rgba(62, 207, 142, 0.12)', color: '#3ecf8e', border: '1px solid rgba(62, 207, 142, 0.3)', fontWeight: 700 }}>
+              Low Drain (~{homeDraw} W)
+            </span>
+          </div>
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'baseline', marginTop: 6 }}>
+            <div>
+              <div style={{ fontFamily: "'JetBrains Mono',monospace", fontSize: 18, fontWeight: 700, color: '#3ecf8e' }}>
+                {standby.home_sleep_kwh} <span style={{ fontSize: 11, color: 'var(--muted)' }}>kWh</span>
+              </div>
+              <div style={{ fontSize: 11, color: 'var(--muted-2)' }}>
+                {standby.home_sleep_cost_eur.toFixed(2)} € (at ~0.15 €/kWh)
+              </div>
+            </div>
+            <div style={{ textAlign: 'right' }}>
+              <div style={{ fontFamily: "'JetBrains Mono',monospace", fontSize: 14, fontWeight: 600, color: 'var(--text-strong)' }}>
+                {fmtInt(Math.round(standby.home_sleep_hours))} hrs
+              </div>
+              <div style={{ fontSize: 10.5, color: 'var(--muted-2)' }}>
+                Vehicle in deep sleep
+              </div>
+            </div>
+          </div>
+        </div>
+
+        {/* Away & Sentry Active Card */}
+        <div
+          style={{
+            background: 'var(--card)',
+            border: '1px solid var(--border)',
+            borderRadius: 12,
+            padding: '12px 14px',
+            position: 'relative',
+          }}
+        >
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 8 }}>
+            <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+              <span style={{ fontSize: 14 }}>🛡️</span>
+              <span style={{ fontSize: 12, fontWeight: 700, color: 'var(--text-strong)' }}>Away & Sentry Active</span>
+            </div>
+            <span style={{ fontSize: 9.5, padding: '2px 6px', borderRadius: 4, background: 'rgba(95, 127, 214, 0.15)', color: '#5f7fd6', border: '1px solid rgba(95, 127, 214, 0.3)', fontWeight: 700 }}>
+              Active (~{awayDraw} W)
+            </span>
+          </div>
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'baseline', marginTop: 6 }}>
+            <div>
+              <div style={{ fontFamily: "'JetBrains Mono',monospace", fontSize: 18, fontWeight: 700, color: '#5f7fd6' }}>
+                {standby.away_sentry_kwh} <span style={{ fontSize: 11, color: 'var(--muted)' }}>kWh</span>
+              </div>
+              <div style={{ fontSize: 11, color: 'var(--muted-2)' }}>
+                {standby.away_sentry_cost_eur.toFixed(2)} € (at ~0.35 €/kWh)
+              </div>
+            </div>
+            <div style={{ textAlign: 'right' }}>
+              <div style={{ fontFamily: "'JetBrains Mono',monospace", fontSize: 14, fontWeight: 600, color: 'var(--text-strong)' }}>
+                {fmtInt(Math.round(standby.away_sentry_hours))} hrs
+              </div>
+              <div style={{ fontSize: 10.5, color: 'var(--muted-2)' }}>
+                Surveillance / computer active
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  )
+}
+
+export default function KpiGrid({ summary, lifetimeSummary, economics, units, label, activities, onSelectActivity, carId, win }: Props) {
   const [view, setView] = useState<'telemetry' | 'economics' | 'insights'>('telemetry')
-  const [insightTab, setInsightTab] = useState<'scatter' | 'sources' | 'coverage'>('sources')
+  const [insightTab, setInsightTab] = useState<'scatter' | 'sources' | 'coverage' | 'standby'>('sources')
+  const [standby, setStandby] = useState<StandbyDrain | null>(null)
+  const [loadingStandby, setLoadingStandby] = useState(false)
+
+  useEffect(() => {
+    if (insightTab === 'standby' && !standby) {
+      setLoadingStandby(true)
+      api.standby(carId ?? null, win ?? {})
+        .then(res => setStandby(res))
+        .catch(() => {})
+        .finally(() => setLoadingStandby(false))
+    }
+  }, [insightTab, carId, win])
   const [baseline, setBaseline] = useState<'compact' | 'saloon' | 'suv'>('saloon')
 
   const s = summary
@@ -1095,16 +1270,18 @@ export default function KpiGrid({ summary, lifetimeSummary, economics, units, la
         /* Insights: Compact Sub-Tabs (Preserving Activity Feed Space) */
         <div>
           {/* Sub-selector pills */}
-          <div style={{ display: 'flex', gap: 4, background: 'var(--chip)', padding: 3, borderRadius: 8, border: '1px solid var(--border)', marginBottom: 10 }}>
+          <div style={{ display: 'flex', gap: 3, background: 'var(--chip)', padding: 3, borderRadius: 8, border: '1px solid var(--border)', marginBottom: 10 }}>
             <button
               onClick={() => setInsightTab('sources')}
+              title="Solar & Charging Sources"
               style={{
                 flex: 1,
+                minWidth: 0,
                 display: 'inline-flex',
                 alignItems: 'center',
                 justifyContent: 'center',
-                gap: 5,
-                padding: '4px 6px',
+                gap: 4,
+                padding: '4px 4px',
                 fontSize: 10,
                 fontWeight: insightTab === 'sources' ? 600 : 500,
                 borderRadius: 6,
@@ -1118,21 +1295,23 @@ export default function KpiGrid({ summary, lifetimeSummary, economics, units, la
                 whiteSpace: 'nowrap',
               }}
             >
-              <svg width="11" height="11" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" style={{ opacity: insightTab === 'sources' ? 1 : 0.65 }}>
+              <svg width="11" height="11" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" style={{ opacity: insightTab === 'sources' ? 1 : 0.65, flexShrink: 0 }}>
                 <circle cx="8" cy="8" r="3.2" />
                 <path d="M8 1.5v1.8M8 12.7v1.8M1.5 8h1.8M12.7 8h1.8M3.4 3.4l1.3 1.3M11.3 11.3l1.3 1.3M3.4 12.6l1.3-1.3M11.3 4.7l1.3-1.3" />
               </svg>
-              <span>Solar & Sources</span>
+              <span>Sources</span>
             </button>
             <button
               onClick={() => setInsightTab('scatter')}
+              title="Temperature vs Consumption Efficiency"
               style={{
                 flex: 1,
+                minWidth: 0,
                 display: 'inline-flex',
                 alignItems: 'center',
                 justifyContent: 'center',
-                gap: 5,
-                padding: '4px 6px',
+                gap: 4,
+                padding: '4px 4px',
                 fontSize: 10,
                 fontWeight: insightTab === 'scatter' ? 600 : 500,
                 borderRadius: 6,
@@ -1146,21 +1325,23 @@ export default function KpiGrid({ summary, lifetimeSummary, economics, units, la
                 whiteSpace: 'nowrap',
               }}
             >
-              <svg width="11" height="11" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" style={{ opacity: insightTab === 'scatter' ? 1 : 0.65 }}>
+              <svg width="11" height="11" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" style={{ opacity: insightTab === 'scatter' ? 1 : 0.65, flexShrink: 0 }}>
                 <path d="M9.5 7.5V3.5a1.5 1.5 0 0 0-3 0v4a3 3 0 1 0 3 0z" />
                 <circle cx="8" cy="11.5" r="1.2" fill="currentColor" />
               </svg>
-              <span>Temp vs Wh/km</span>
+              <span>Temp / Wh</span>
             </button>
             <button
               onClick={() => setInsightTab('coverage')}
+              title="Geographic Coverage"
               style={{
                 flex: 1,
+                minWidth: 0,
                 display: 'inline-flex',
                 alignItems: 'center',
                 justifyContent: 'center',
-                gap: 5,
-                padding: '4px 6px',
+                gap: 4,
+                padding: '4px 4px',
                 fontSize: 10,
                 fontWeight: insightTab === 'coverage' ? 600 : 500,
                 borderRadius: 6,
@@ -1174,11 +1355,42 @@ export default function KpiGrid({ summary, lifetimeSummary, economics, units, la
                 whiteSpace: 'nowrap',
               }}
             >
-              <svg width="11" height="11" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" style={{ opacity: insightTab === 'coverage' ? 1 : 0.65 }}>
+              <svg width="11" height="11" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" style={{ opacity: insightTab === 'coverage' ? 1 : 0.65, flexShrink: 0 }}>
                 <path d="M8 1.5l5.5 2.5v4c0 3.5-2.5 6-5.5 7-3-1-5.5-3.5-5.5-7v-4L8 1.5z" />
                 <path d="M6 8l1.5 1.5 3-3" />
               </svg>
               <span>Coverage</span>
+            </button>
+            <button
+              onClick={() => setInsightTab('standby')}
+              title="Standby Drain & Vampire Loss"
+              style={{
+                flex: 1,
+                minWidth: 0,
+                display: 'inline-flex',
+                alignItems: 'center',
+                justifyContent: 'center',
+                gap: 4,
+                padding: '4px 4px',
+                fontSize: 10,
+                fontWeight: insightTab === 'standby' ? 600 : 500,
+                borderRadius: 6,
+                border: insightTab === 'standby' ? '1px solid var(--border-type-active)' : '1px solid transparent',
+                background: insightTab === 'standby' ? 'var(--type-active)' : 'transparent',
+                color: insightTab === 'standby' ? 'var(--type-active-text)' : 'var(--muted-2)',
+                cursor: 'pointer',
+                boxShadow: insightTab === 'standby' ? '0 1px 3px rgba(0,0,0,0.25)' : 'none',
+                transition: 'all 0.15s ease',
+                textAlign: 'center',
+                whiteSpace: 'nowrap',
+              }}
+            >
+              <svg width="11" height="11" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" style={{ opacity: insightTab === 'standby' ? 1 : 0.65, flexShrink: 0 }}>
+                <path d="M2 4h12v8H2z" />
+                <path d="M14 7h1v2h-1" />
+                <path d="M5 7v2M8 7v2" />
+              </svg>
+              <span>Standby</span>
             </button>
           </div>
 
@@ -1187,6 +1399,8 @@ export default function KpiGrid({ summary, lifetimeSummary, economics, units, la
             <ChargingSourceSplit activities={activities} />
           ) : insightTab === 'scatter' ? (
             <TempEfficiencyScatter activities={activities} onSelectActivity={onSelectActivity} />
+          ) : insightTab === 'standby' ? (
+            <StandbyDrainPanel standby={standby} loading={loadingStandby} />
           ) : (
             <DataCoverageCard summary={summary} lifetimeSummary={lifetimeSummary} economics={economics} activities={activities} />
           )}

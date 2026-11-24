@@ -55,7 +55,7 @@ const navBtn: React.CSSProperties = {
   background: 'var(--chip)', border: '1px solid var(--border-chip)', borderRadius: 9, cursor: 'pointer', color: 'var(--legend)',
 }
 
-function StatCard({ label, value, unit, span }: { label: string; value: string | number; unit: string; span?: number }) {
+function StatCard({ label, value, unit, span, sub }: { label: string; value: string | number; unit: string; span?: number; sub?: React.ReactNode }) {
   return (
     <div style={{
       background: 'var(--card)',
@@ -69,6 +69,7 @@ function StatCard({ label, value, unit, span }: { label: string; value: string |
         {value}
         {unit && <span style={{ fontSize: 10, color: 'var(--muted)', marginLeft: 2 }}>{unit}</span>}
       </div>
+      {sub && <div style={{ fontSize: 11, color: 'var(--muted-2)', marginTop: 4, fontWeight: 500 }}>{sub}</div>}
     </div>
   )
 }
@@ -227,6 +228,20 @@ export default function DetailPanel({ id, units, economics, onClose, onPrev, onN
                     label={loc('elevation')}
                     value={d.ascent != null && d.descent != null ? `▲ ${elevVal(d.ascent)} · ▼ ${elevVal(d.descent)}` : '—'}
                     unit={d.ascent != null && d.descent != null ? elevUnit : ''}
+                    sub={
+                      d.ascent != null && d.descent != null ? (
+                        <span>
+                          <span style={{ color: d.ascent - d.descent > 0 ? '#ffb74d' : (d.ascent - d.descent < 0 ? '#3ecf8e' : 'var(--muted)') }}>
+                            Net: {d.ascent - d.descent > 0 ? '+' : ''}{elevVal(d.ascent - d.descent)} {elevUnit}
+                          </span>
+                          {d.descent > 0 && (
+                            <span style={{ marginLeft: 8, color: '#3ecf8e' }}>
+                              · ~{(d.descent * 0.004).toFixed(1)} kWh regen
+                            </span>
+                          )}
+                        </span>
+                      ) : undefined
+                    }
                     span={3}
                   />
                 </>

@@ -608,3 +608,105 @@ ORDER BY drive_id, rn`
 	}
 	return out, nil
 }
+
+
+func (d *DB) Standby(ctx context.Context, r Range) (StandbyDrain, error) {
+	from, to := r.From, r.To
+	if r.AllTime {
+		first, err := d.firstActivityDate(ctx, r.CarID)
+		if err == nil && !first.IsZero() {
+			from = first
+		}
+	}
+
+	const q = `
+WITH merge AS (
+ SELECT 
+    c.start_date AS start_date,
+    c.end_date AS end_date,
+    c.start_rated_range_km AS start_rated_range_km,
+    c.end_rated_range_km AS end_rated_range_km,
+    start_battery_level,
+    end_battery_level,
+    p.odometer AS start_km,
+    p.odometer AS end_km,
+    c.geofence_id AS geofence_id
+ FROM charging_processes c
+ JOIN positions p ON c.position_id = p.id
+ WHERE ($3::int IS NULL OR c.car_id = $3)
+ UNION ALL
+ SELECT 
+    d.start_date AS start_date,
+    d.end_date AS end_date,
+    d.start_rated_range_km AS start_rated_range_km,
+    d.end_rated_range_km AS end_rated_range_km,
+    start_position.battery_level AS start_battery_level,
+    end_position.battery_level AS end_battery_level,
+    d.start_km AS start_km,
+    d.end_km AS end_km,
+    d.end_geofence_id AS geofence_id
+ FROM drives d
+ JOIN positions start_position ON d.start_position_id = start_position.id
+ JOIN positions end_position ON d.end_position_id = end_position.id
+ WHERE ($3::int IS NULL OR d.car_id = $3)
+),
+v AS (
+ SELECT
+    lag(t.end_date) OVER w AS start_date,
+    t.start_date AS end_date,
+    lag(t.end_rated_range_km) OVER w AS start_range,
+    t.start_rated_range_km AS end_range,
+    lag(t.end_km) OVER w AS start_km,
+    t.start_km AS end_km,
+    EXTRACT(EPOCH FROM (t.start_date - lag(t.end_date) OVER w)) AS duration,
+    lag(t.end_battery_level) OVER w AS start_battery_level,
+    t.start_battery_level AS end_battery_level,
+    lag(t.geofence_id) OVER w AS geofence_id
+  FROM merge t
+  WINDOW w AS (ORDER BY t.start_date ASC)
+)
+SELECT
+  COUNT(*) as sessions_count,
+  COALESCE(SUM(v.duration)/3600.0, 0)::float8 as total_parked_hours,
+  COALESCE(SUM(GREATEST(0, (v.start_range - v.end_range) * c.efficiency)), 0)::float8 as total_kwh,
+  COALESCE(SUM(CASE WHEN gf.name = 'Home' THEN v.duration/3600.0 ELSE 0 END), 0)::float8 as home_hours,
+  COALESCE(SUM(CASE WHEN gf.name = 'Home' THEN GREATEST(0, (v.start_range - v.end_range) * c.efficiency) ELSE 0 END), 0)::float8 as home_kwh,
+  COALESCE(SUM(CASE WHEN gf.name != 'Home' OR gf.name IS NULL THEN v.duration/3600.0 ELSE 0 END), 0)::float8 as away_hours,
+  COALESCE(SUM(CASE WHEN gf.name != 'Home' OR gf.name IS NULL THEN GREATEST(0, (v.start_range - v.end_range) * c.efficiency) ELSE 0 END), 0)::float8 as away_kwh
+FROM v
+JOIN cars c ON ($3::int IS NULL OR c.id = $3)
+LEFT JOIN geofences gf ON v.geofence_id = gf.id
+WHERE v.duration >= 3600
+  AND v.end_km - v.start_km < 1
+  AND v.start_date >= $1 AND v.start_date < $2;`
+
+	var out StandbyDrain
+	row := d.pool.QueryRow(ctx, q, from, to, r.CarID)
+	if err := row.Scan(
+		&out.SessionsCount,
+		&out.ParkedHours,
+		&out.TotalKWh,
+		&out.HomeSleepHours,
+		&out.HomeSleepKWh,
+		&out.AwaySentryHours,
+		&out.AwaySentryKWh,
+	); err != nil {
+		return out, err
+	}
+
+	out.HomeSleepCost = math.Round(out.HomeSleepKWh*0.15*100) / 100
+	out.AwaySentryCost = math.Round(out.AwaySentryKWh*0.35*100) / 100
+	out.TotalCostEur = math.Round((out.HomeSleepCost+out.AwaySentryCost)*100) / 100
+
+	if out.ParkedHours > 0 {
+		out.AvgWatts = math.Round((out.TotalKWh / out.ParkedHours) * 10000) / 10
+	}
+	out.TotalKWh = math.Round(out.TotalKWh*10) / 10
+	out.HomeSleepKWh = math.Round(out.HomeSleepKWh*10) / 10
+	out.AwaySentryKWh = math.Round(out.AwaySentryKWh*10) / 10
+	out.ParkedHours = math.Round(out.ParkedHours*10) / 10
+	out.HomeSleepHours = math.Round(out.HomeSleepHours*10) / 10
+	out.AwaySentryHours = math.Round(out.AwaySentryHours*10) / 10
+
+	return out, nil
+}
