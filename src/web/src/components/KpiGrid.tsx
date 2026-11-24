@@ -220,33 +220,11 @@ function TempEfficiencyScatter({ activities }: { activities?: Activity[] }) {
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 6, minHeight: 22 }}>
         <div style={{ display: 'flex', alignItems: 'center', gap: 5, whiteSpace: 'nowrap', flexShrink: 1, minWidth: 0 }}>
           <span style={{ fontSize: 10.5, fontWeight: 700, textTransform: 'uppercase', color: 'var(--muted)', letterSpacing: '0.05em', whiteSpace: 'nowrap' }}>
-            {loc('tempVsEff') ?? 'Temp vs Efficiency'}
+            Temp vs Efficiency
           </span>
           <span style={{ fontSize: 9, color: 'var(--muted-3)', fontFamily: "'JetBrains Mono',monospace", whiteSpace: 'nowrap' }}>
             ({drives.length})
           </span>
-          {zoomRange !== null && (
-            <button
-              onClick={() => setZoomRange(null)}
-              style={{
-                fontSize: 8.5,
-                fontFamily: "'JetBrains Mono',monospace",
-                color: 'var(--text-strong)',
-                background: 'var(--type-active)',
-                border: '1px solid var(--border-type-active)',
-                borderRadius: 4,
-                padding: '1px 6px',
-                cursor: 'pointer',
-                display: 'inline-flex',
-                alignItems: 'center',
-                gap: 3,
-                lineHeight: '1.2'
-              }}
-              title="Reset Zoom to full range"
-            >
-              ↺ Reset
-            </button>
-          )}
         </div>
         <div
           style={{
@@ -286,6 +264,7 @@ function TempEfficiencyScatter({ activities }: { activities?: Activity[] }) {
           userSelect: 'none'
         }}
         onWheel={handleWheel}
+        onDoubleClick={() => setZoomRange(null)}
         onMouseDown={handleMouseDown}
         onMouseMove={handleMouseMove}
         onMouseUp={handleMouseUp}
@@ -428,7 +407,31 @@ function TempEfficiencyScatter({ activities }: { activities?: Activity[] }) {
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginTop: 3, fontSize: 8.5, color: 'var(--muted-3)', fontFamily: "'JetBrains Mono',monospace" }}>
           <span>Y: Wh/km</span>
           <span style={{ color: 'var(--text-strong)', opacity: 0.85 }}>--- Efficiency Trendline</span>
-          <span>{zoomRange ? 'Scroll to zoom · Drag to pan' : 'X: Temp (°C)'}</span>
+          {zoomRange !== null ? (
+            <button
+              onClick={() => setZoomRange(null)}
+              style={{
+                fontSize: 8.5,
+                fontFamily: "'JetBrains Mono',monospace",
+                fontWeight: 600,
+                color: 'var(--type-active-text)',
+                background: 'var(--type-active)',
+                border: '1px solid var(--border-type-active)',
+                borderRadius: 4,
+                padding: '1px 6px',
+                cursor: 'pointer',
+                display: 'inline-flex',
+                alignItems: 'center',
+                gap: 3,
+                lineHeight: '1.2'
+              }}
+              title="Reset Zoom to full range (or double-click chart)"
+            >
+              ↺ Reset Zoom
+            </button>
+          ) : (
+            <span>X: Temp (°C)</span>
+          )}
         </div>
       )}
     </div>
