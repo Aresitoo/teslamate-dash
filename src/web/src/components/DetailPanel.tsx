@@ -274,7 +274,7 @@ export default function DetailPanel({ id, units, economics, onClose, onPrev, onN
                       <polygon points={(curve ?? series)!.area} fill={curve ? 'url(#fillCharge)' : 'url(#fillSpeed)'} />
                       <polyline points={(curve ?? series)!.line} fill="none" stroke={curve ? '#3ecf8e' : '#5f7fd6'} strokeWidth="2.2" strokeLinejoin="round" strokeLinecap="round" />
                       {series && (
-                        <polyline points={series.socLine} fill="none" stroke="#e6a94f" strokeWidth="1.7" strokeDasharray="4 3" strokeLinejoin="round" />
+                        <polyline points={series.socLine} fill="none" stroke="#3ecf8e" strokeWidth="1.7" strokeDasharray="4 3" strokeLinejoin="round" />
                       )}
                       {curve && <circle cx={curve.markX} cy={curve.markY} r="3.6" fill="#fff" stroke="#3ecf8e" strokeWidth="2" />}
                     </svg>
@@ -298,7 +298,7 @@ export default function DetailPanel({ id, units, economics, onClose, onPrev, onN
                       GRID_YS.map((gy, i) => (
                         <span
                           key={`soc${gy}`}
-                          style={{ position: 'absolute', right: 4, top: (gy / H) * 140, transform: 'translateY(-100%)', fontSize: 8.5, fontFamily: "'JetBrains Mono',monospace", color: '#e6a94f', opacity: 0.85, pointerEvents: 'none' }}
+                          style={{ position: 'absolute', right: 4, top: (gy / H) * 140, transform: 'translateY(-100%)', fontSize: 8.5, fontFamily: "'JetBrains Mono',monospace", color: '#3ecf8e', opacity: 0.85, pointerEvents: 'none' }}
                         >
                           {gridSoc(gy)}{i === 0 ? '%' : ''}
                         </span>
@@ -315,7 +315,7 @@ export default function DetailPanel({ id, units, economics, onClose, onPrev, onN
                         <span style={{ fontSize: 10.5, color: 'var(--muted-2)' }}>{loc('speed')}</span>
                       </div>
                       <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
-                        <span style={{ width: 14, height: 0, borderTop: '2px dashed #e6a94f' }} />
+                        <span style={{ width: 14, height: 0, borderTop: '2px dashed #3ecf8e' }} />
                         <span style={{ fontSize: 10.5, color: 'var(--muted-2)' }}>{loc('battery')}</span>
                       </div>
                     </div>
