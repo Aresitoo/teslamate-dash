@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useState, useRef } from 'react'
 import type { Activity, EconomicsData, Summary } from '../api'
 import { fmtInt, kmToUnit } from '../format'
 import { loc } from '../localization'
@@ -45,6 +45,9 @@ function Delta({ value, invert }: { value: number | undefined; invert?: boolean 
  * ------------------------------------------------------------------------- */
 function TempEfficiencyScatter({ activities }: { activities?: Activity[] }) {
   const [hoveredDrive, setHoveredDrive] = useState<Activity | null>(null)
+  const [zoomRange, setZoomRange] = useState<[number, number] | null>(null)
+  const [isDragging, setIsDragging] = useState(false)
+  const dragStartRef = useRef<{ x: number; minX: number; maxX: number } | null>(null)
 
   const drives = (activities || []).filter(
     (a) => a.kind === 'drive' && a.outsideTemp != null && a.effWhKm != null && (a.km || 0) >= 1.5 && a.effWhKm >= 70 && a.effWhKm <= 350
@@ -63,8 +66,11 @@ function TempEfficiencyScatter({ activities }: { activities?: Activity[] }) {
 
   const minT = Math.floor(Math.min(...temps))
   const maxT = Math.ceil(Math.max(...temps))
-  const minX = Math.min(0, minT - 2)
-  const maxX = Math.max(35, maxT + 2)
+  const fullMinX = Math.min(0, minT - 2)
+  const fullMaxX = Math.max(35, maxT + 2)
+
+  const curMinX = zoomRange ? zoomRange[0] : fullMinX
+  const curMaxX = zoomRange ? zoomRange[1] : fullMaxX
 
   const minE = Math.floor(Math.min(...effs) / 20) * 20
   const maxE = Math.ceil(Math.max(...effs) / 20) * 20
@@ -90,14 +96,14 @@ function TempEfficiencyScatter({ activities }: { activities?: Activity[] }) {
   const IW = W - PL - PR
   const IH = H - PT - PB
 
-  const xCoord = (t: number) => PL + ((t - minX) / (maxX - minX || 1)) * IW
+  const xCoord = (t: number) => PL + ((t - curMinX) / (curMaxX - curMinX || 1)) * IW
   const yCoord = (e: number) => PT + (1 - (e - minE) / (maxE - minE || 1)) * IH
 
   // Regression line coords clamped to chart bounds
-  const regX1 = xCoord(minX)
-  const regY1 = yCoord(intercept + slope * minX)
-  const regX2 = xCoord(maxX)
-  const regY2 = yCoord(intercept + slope * maxX)
+  const regX1 = xCoord(curMinX)
+  const regY1 = yCoord(intercept + slope * curMinX)
+  const regX2 = xCoord(curMaxX)
+  const regY2 = yCoord(intercept + slope * curMaxX)
 
   // Average efficiency baseline Y
   const avgY = yCoord(avgEff)
@@ -111,20 +117,136 @@ function TempEfficiencyScatter({ activities }: { activities?: Activity[] }) {
   const midE = Math.round((minE + maxE) / 2)
   const yTicks = [minE, midE, maxE]
 
-  // X-axis grid lines (e.g. 0, 10, 20, 30°C)
-  const xTicks = [0, 10, 20, 30].filter((t) => t >= minX && t <= maxX)
+  // X-axis grid lines (dynamic based on current zoom range)
+  const span = curMaxX - curMinX
+  const step = span > 25 ? 10 : span > 12 ? 5 : 2
+  const firstTick = Math.ceil(curMinX / step) * step
+  const xTicks: number[] = []
+  for (let t = firstTick; t <= curMaxX; t += step) {
+    xTicks.push(t)
+  }
+
+  // Mouse wheel zoom
+  const handleWheel = (e: React.WheelEvent<SVGSVGElement>) => {
+    e.preventDefault()
+    const rect = e.currentTarget.getBoundingClientRect()
+    const mouseSvgX = ((e.clientX - rect.left) / rect.width) * W
+    if (mouseSvgX < PL || mouseSvgX > PL + IW) return
+
+    const factor = e.deltaY < 0 ? 0.75 : 1.3
+    const currentSpan = curMaxX - curMinX
+    const newSpan = Math.max(6, Math.min(fullMaxX - fullMinX, currentSpan * factor))
+
+    if (newSpan >= (fullMaxX - fullMinX) * 0.98) {
+      setZoomRange(null)
+      return
+    }
+
+    const cursorRatio = Math.max(0, Math.min(1, (mouseSvgX - PL) / IW))
+    const cursorT = curMinX + cursorRatio * currentSpan
+    let newMin = cursorT - cursorRatio * newSpan
+    let newMax = newMin + newSpan
+
+    if (newMin < fullMinX) {
+      newMax += fullMinX - newMin
+      newMin = fullMinX
+    }
+    if (newMax > fullMaxX) {
+      newMin -= newMax - fullMaxX
+      newMax = fullMaxX
+    }
+    setZoomRange([newMin, newMax])
+  }
+
+  // Mouse drag & magnetic snapping
+  const handleMouseDown = (e: React.MouseEvent<SVGSVGElement>) => {
+    if (e.button !== 0) return
+    const rect = e.currentTarget.getBoundingClientRect()
+    const mouseSvgX = ((e.clientX - rect.left) / rect.width) * W
+    dragStartRef.current = { x: mouseSvgX, minX: curMinX, maxX: curMaxX }
+    setIsDragging(true)
+  }
+
+  const handleMouseMove = (e: React.MouseEvent<SVGSVGElement>) => {
+    const rect = e.currentTarget.getBoundingClientRect()
+    const mouseSvgX = ((e.clientX - rect.left) / rect.width) * W
+    const mouseSvgY = ((e.clientY - rect.top) / rect.height) * H
+
+    // If dragging to pan
+    if (isDragging && dragStartRef.current) {
+      const dxPx = mouseSvgX - dragStartRef.current.x
+      const dt = -((dxPx / IW) * (dragStartRef.current.maxX - dragStartRef.current.minX))
+      let newMin = dragStartRef.current.minX + dt
+      let newMax = dragStartRef.current.maxX + dt
+      if (newMin < fullMinX) {
+        newMax += fullMinX - newMin
+        newMin = fullMinX
+      }
+      if (newMax > fullMaxX) {
+        newMin -= newMax - fullMaxX
+        newMax = fullMaxX
+      }
+      setZoomRange([newMin, newMax])
+      return
+    }
+
+    // Magnetic nearest-point snapping (within 24px)
+    if (mouseSvgX >= PL - 10 && mouseSvgX <= PL + IW + 10 && mouseSvgY >= PT - 5 && mouseSvgY <= PT + IH + 15) {
+      let closest: Activity | null = null
+      let minDist = 24
+      for (const d of drives) {
+        const cx = xCoord(d.outsideTemp!)
+        const cy = yCoord(d.effWhKm!)
+        const dist = Math.hypot(mouseSvgX - cx, mouseSvgY - cy)
+        if (dist < minDist) {
+          minDist = dist
+          closest = d
+        }
+      }
+      setHoveredDrive(closest)
+    } else {
+      setHoveredDrive(null)
+    }
+  }
+
+  const handleMouseUp = () => {
+    setIsDragging(false)
+    dragStartRef.current = null
+  }
 
   return (
     <div style={{ background: 'var(--card)', border: '1px solid var(--border)', borderRadius: 12, padding: '10px 12px' }}>
       {/* Header */}
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 6, minHeight: 22 }}>
-        <div style={{ display: 'flex', alignItems: 'baseline', gap: 5, whiteSpace: 'nowrap', flexShrink: 1, minWidth: 0 }}>
+        <div style={{ display: 'flex', alignItems: 'center', gap: 5, whiteSpace: 'nowrap', flexShrink: 1, minWidth: 0 }}>
           <span style={{ fontSize: 10.5, fontWeight: 700, textTransform: 'uppercase', color: 'var(--muted)', letterSpacing: '0.05em', whiteSpace: 'nowrap' }}>
             {loc('tempVsEff') ?? 'Temp vs Efficiency'}
           </span>
           <span style={{ fontSize: 9, color: 'var(--muted-3)', fontFamily: "'JetBrains Mono',monospace", whiteSpace: 'nowrap' }}>
             ({drives.length})
           </span>
+          {zoomRange !== null && (
+            <button
+              onClick={() => setZoomRange(null)}
+              style={{
+                fontSize: 8.5,
+                fontFamily: "'JetBrains Mono',monospace",
+                color: 'var(--text-strong)',
+                background: 'var(--type-active)',
+                border: '1px solid var(--border-type-active)',
+                borderRadius: 4,
+                padding: '1px 6px',
+                cursor: 'pointer',
+                display: 'inline-flex',
+                alignItems: 'center',
+                gap: 3,
+                lineHeight: '1.2'
+              }}
+              title="Reset Zoom to full range"
+            >
+              ↺ Reset
+            </button>
+          )}
         </div>
         <div
           style={{
@@ -143,7 +265,7 @@ function TempEfficiencyScatter({ activities }: { activities?: Activity[] }) {
             flexShrink: 0,
           }}
         >
-          <svg width="10" height="10" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" style={{ color: slope < 0 ? '#38bdf8' : '#f59e0b', flexShrink: 0 }}>
+          <svg width="10" height="10" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" style={{ color: 'var(--type-active-text)', flexShrink: 0 }}>
             <path d="M9.5 7.5V3.5a1.5 1.5 0 0 0-3 0v4a3 3 0 1 0 3 0z" />
             <circle cx="8" cy="11.5" r="1.2" fill="currentColor" />
           </svg>
@@ -154,10 +276,34 @@ function TempEfficiencyScatter({ activities }: { activities?: Activity[] }) {
       </div>
 
       {/* SVG Scatter Plot */}
-      <svg width="100%" height={H} viewBox={`0 0 ${W} ${H}`} style={{ overflow: 'visible' }}>
+      <svg
+        width="100%"
+        height={H}
+        viewBox={`0 0 ${W} ${H}`}
+        style={{
+          overflow: 'hidden',
+          cursor: isDragging ? 'grabbing' : zoomRange ? 'grab' : 'crosshair',
+          userSelect: 'none'
+        }}
+        onWheel={handleWheel}
+        onMouseDown={handleMouseDown}
+        onMouseMove={handleMouseMove}
+        onMouseUp={handleMouseUp}
+        onMouseLeave={() => {
+          handleMouseUp()
+          setHoveredDrive(null)
+        }}
+      >
+        {/* Clip path to keep dots inside chart area when zoomed */}
+        <defs>
+          <clipPath id="chart-area-clip">
+            <rect x={PL} y={PT} width={IW} height={IH} />
+          </clipPath>
+        </defs>
+
         {/* Optimal Climate Sweet Spot (18°C–22°C) */}
         {optW > 0 && (
-          <g>
+          <g clipPath="url(#chart-area-clip)">
             <rect
               x={optX1}
               y={PT}
@@ -223,6 +369,7 @@ function TempEfficiencyScatter({ activities }: { activities?: Activity[] }) {
         {/* Vertical gridlines */}
         {xTicks.map((val) => {
           const x = xCoord(val)
+          if (x < PL || x > PL + IW) return null
           return (
             <g key={`x-${val}`}>
               <line x1={x} y1={PT} x2={x} y2={PT + IH} stroke="var(--border)" strokeDasharray="3 3" opacity={0.4} />
@@ -233,32 +380,40 @@ function TempEfficiencyScatter({ activities }: { activities?: Activity[] }) {
           )
         })}
 
-        {/* Regression Line */}
-        <line x1={regX1} y1={regY1} x2={regX2} y2={regY2} stroke="#f59e0b" strokeWidth="1.8" strokeDasharray="4 3" opacity={0.85} />
+        {/* Regression Line (Unified Clean White) */}
+        <g clipPath="url(#chart-area-clip)">
+          <line
+            x1={regX1}
+            y1={regY1}
+            x2={regX2}
+            y2={regY2}
+            stroke="rgba(255, 255, 255, 0.7)"
+            strokeWidth="1.6"
+            strokeDasharray="4 3"
+          />
+        </g>
 
         {/* Scatter Dots */}
-        {drives.map((d) => {
-          const cx = xCoord(d.outsideTemp!)
-          const cy = yCoord(d.effWhKm!)
-          const isHovered = hoveredDrive?.id === d.id
-          return (
-            <circle
-              key={d.id}
-              cx={cx}
-              cy={cy}
-              r={isHovered ? 4.5 : 3.2}
-              fill={isHovered ? '#6ee7b7' : '#3ecf8e'}
-              fillOpacity={isHovered ? 1 : 0.65}
-              stroke={isHovered ? '#ffffff' : '#131b2e'}
-              strokeWidth={isHovered ? 1.2 : 0.8}
-              style={{ cursor: 'pointer', transition: 'r 0.1s ease, fill 0.1s ease' }}
-              onMouseEnter={() => setHoveredDrive(d)}
-              onMouseLeave={() => setHoveredDrive(null)}
-            >
-              <title>{`${d.title || 'Drive'}: ${d.outsideTemp?.toFixed(1)}°C · ${d.effWhKm} Wh/km (${d.km?.toFixed(1)} km)`}</title>
-            </circle>
-          )
-        })}
+        <g clipPath="url(#chart-area-clip)">
+          {drives.map((d) => {
+            const cx = xCoord(d.outsideTemp!)
+            const cy = yCoord(d.effWhKm!)
+            const isHovered = hoveredDrive?.id === d.id
+            return (
+              <circle
+                key={d.id}
+                cx={cx}
+                cy={cy}
+                r={isHovered ? 4.8 : 3.2}
+                fill={isHovered ? '#6ee7b7' : '#3ecf8e'}
+                fillOpacity={isHovered ? 1 : 0.65}
+                stroke={isHovered ? '#ffffff' : '#131b2e'}
+                strokeWidth={isHovered ? 1.4 : 0.8}
+                style={{ transition: 'r 0.12s ease, fill 0.12s ease' }}
+              />
+            )
+          })}
+        </g>
       </svg>
 
       {/* Footer / Interactive Inspector */}
@@ -270,10 +425,10 @@ function TempEfficiencyScatter({ activities }: { activities?: Activity[] }) {
           </span>
         </div>
       ) : (
-        <div style={{ display: 'flex', justifyContent: 'space-between', marginTop: 3, fontSize: 8.5, color: 'var(--muted-3)', fontFamily: "'JetBrains Mono',monospace" }}>
+        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginTop: 3, fontSize: 8.5, color: 'var(--muted-3)', fontFamily: "'JetBrains Mono',monospace" }}>
           <span>Y: Wh/km</span>
-          <span style={{ color: '#f59e0b' }}>--- Efficiency Trendline</span>
-          <span>X: Temp (°C)</span>
+          <span style={{ color: 'var(--text-strong)', opacity: 0.85 }}>--- Efficiency Trendline</span>
+          <span>{zoomRange ? 'Scroll to zoom · Drag to pan' : 'X: Temp (°C)'}</span>
         </div>
       )}
     </div>
