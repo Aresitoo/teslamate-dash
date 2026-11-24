@@ -10,6 +10,7 @@ type Props = {
   units: 'km' | 'mi'
   label: string
   activities?: Activity[]
+  onSelectActivity?: (id: string) => void
 }
 
 function Sparkline({ values, color }: { values: number[]; color: string }) {
@@ -43,11 +44,12 @@ function Delta({ value, invert }: { value: number | undefined; invert?: boolean 
 /* -------------------------------------------------------------------------
  * Component: Temperature vs. Efficiency Scatter Plot (Pure SVG)
  * ------------------------------------------------------------------------- */
-function TempEfficiencyScatter({ activities }: { activities?: Activity[] }) {
+function TempEfficiencyScatter({ activities, onSelectActivity }: { activities?: Activity[]; onSelectActivity?: (id: string) => void }) {
   const [hoveredDrive, setHoveredDrive] = useState<Activity | null>(null)
   const [zoomRange, setZoomRange] = useState<[number, number] | null>(null)
   const [isDragging, setIsDragging] = useState(false)
   const dragStartRef = useRef<{ x: number; minX: number; maxX: number } | null>(null)
+  const hasDraggedRef = useRef(false)
 
   const drives = (activities || []).filter(
     (a) => a.kind === 'drive' && a.outsideTemp != null && a.effWhKm != null && (a.km || 0) >= 1.5 && a.effWhKm >= 70 && a.effWhKm <= 350
@@ -163,6 +165,7 @@ function TempEfficiencyScatter({ activities }: { activities?: Activity[] }) {
     if (e.button !== 0) return
     const rect = e.currentTarget.getBoundingClientRect()
     const mouseSvgX = ((e.clientX - rect.left) / rect.width) * W
+    hasDraggedRef.current = false
     dragStartRef.current = { x: mouseSvgX, minX: curMinX, maxX: curMaxX }
     setIsDragging(true)
   }
@@ -174,6 +177,9 @@ function TempEfficiencyScatter({ activities }: { activities?: Activity[] }) {
 
     // If dragging to pan
     if (isDragging && dragStartRef.current) {
+      if (Math.abs(mouseSvgX - dragStartRef.current.x) > 3) {
+        hasDraggedRef.current = true
+      }
       const dxPx = mouseSvgX - dragStartRef.current.x
       const dt = -((dxPx / IW) * (dragStartRef.current.maxX - dragStartRef.current.minX))
       let newMin = dragStartRef.current.minX + dt
@@ -210,6 +216,9 @@ function TempEfficiencyScatter({ activities }: { activities?: Activity[] }) {
   }
 
   const handleMouseUp = () => {
+    if (!hasDraggedRef.current && hoveredDrive) {
+      onSelectActivity?.(hoveredDrive.id)
+    }
     setIsDragging(false)
     dragStartRef.current = null
   }
@@ -388,7 +397,11 @@ function TempEfficiencyScatter({ activities }: { activities?: Activity[] }) {
                 fillOpacity={isHovered ? 1 : 0.65}
                 stroke={isHovered ? '#ffffff' : '#131b2e'}
                 strokeWidth={isHovered ? 1.4 : 0.8}
-                style={{ transition: 'r 0.12s ease, fill 0.12s ease' }}
+                onClick={(e) => {
+                  e.stopPropagation()
+                  onSelectActivity?.(d.id)
+                }}
+                style={{ cursor: 'pointer', transition: 'r 0.12s ease, fill 0.12s ease' }}
               />
             )
           })}
@@ -397,10 +410,14 @@ function TempEfficiencyScatter({ activities }: { activities?: Activity[] }) {
 
       {/* Footer / Interactive Inspector */}
       {hoveredDrive ? (
-        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginTop: 3, padding: '3px 8px', background: 'var(--type-active)', borderRadius: 5, fontSize: 9, fontFamily: "'JetBrains Mono',monospace", color: 'var(--text-strong)' }}>
-          <span style={{ fontWeight: 600, color: 'var(--type-active-text)' }}>{hoveredDrive.title || 'Drive'}</span>
+        <div
+          onClick={() => onSelectActivity?.(hoveredDrive.id)}
+          title="Click to jump to this drive in Recent Activity"
+          style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginTop: 3, padding: '3px 8px', background: 'var(--type-active)', border: '1px solid var(--border-type-active)', borderRadius: 5, fontSize: 9, fontFamily: "'JetBrains Mono',monospace", color: 'var(--text-strong)', cursor: 'pointer' }}
+        >
+          <span style={{ fontWeight: 600, color: 'var(--type-active-text)' }}>{hoveredDrive.title || 'Drive'} ↗</span>
           <span>
-            {hoveredDrive.outsideTemp?.toFixed(1)}°C · <strong style={{ color: '#3ecf8e' }}>{hoveredDrive.effWhKm} Wh/km</strong> · {hoveredDrive.km?.toFixed(1)} km
+            {hoveredDrive.outsideTemp?.toFixed(1)}°C · <strong style={{ color: 'var(--type-active-text)' }}>{hoveredDrive.effWhKm} Wh/km</strong> · {hoveredDrive.km?.toFixed(1)} km
           </span>
         </div>
       ) : (
@@ -735,7 +752,7 @@ function DataCoverageCard({
 /* -------------------------------------------------------------------------
  * Main KpiGrid Component
  * ------------------------------------------------------------------------- */
-export default function KpiGrid({ summary, lifetimeSummary, economics, units, label, activities }: Props) {
+export default function KpiGrid({ summary, lifetimeSummary, economics, units, label, activities, onSelectActivity }: Props) {
   const [view, setView] = useState<'telemetry' | 'economics' | 'insights'>('telemetry')
   const [insightTab, setInsightTab] = useState<'scatter' | 'sources' | 'coverage'>('sources')
   const [baseline, setBaseline] = useState<'compact' | 'saloon' | 'suv'>('saloon')
@@ -1169,7 +1186,7 @@ export default function KpiGrid({ summary, lifetimeSummary, economics, units, la
           {insightTab === 'sources' ? (
             <ChargingSourceSplit activities={activities} />
           ) : insightTab === 'scatter' ? (
-            <TempEfficiencyScatter activities={activities} />
+            <TempEfficiencyScatter activities={activities} onSelectActivity={onSelectActivity} />
           ) : (
             <DataCoverageCard summary={summary} lifetimeSummary={lifetimeSummary} economics={economics} activities={activities} />
           )}

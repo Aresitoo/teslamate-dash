@@ -44,6 +44,34 @@ export default function App() {
 
   const [typeFilter, setTypeFilter] = useState<TypeFilter>('all')
   const [hideHomeDest, setHideHomeDest] = useState(false)
+  const [highlightId, setHighlightId] = useState<string | null>(null)
+  const highlightTimerRef = useRef<number | null>(null)
+
+  const handleSelectActivity = (id: string) => {
+    const target = activities.find((a) => a.id === id)
+    if (!target) return
+
+    if (typeFilter !== 'all' && typeFilter !== target.kind) {
+      setTypeFilter('all')
+    }
+
+    if (highlightTimerRef.current) {
+      window.clearTimeout(highlightTimerRef.current)
+    }
+    setHighlightId(id)
+    setDetailId(id)
+
+    window.setTimeout(() => {
+      const el = document.getElementById('activity-row-' + id)
+      if (el) {
+        el.scrollIntoView({ behavior: 'smooth', block: 'center' })
+      }
+    }, 60)
+
+    highlightTimerRef.current = window.setTimeout(() => {
+      setHighlightId(null)
+    }, 2800)
+  }
   const [selected, setSelected] = useState<string[]>([])
   const [detailId, setDetailId] = useState<string | null>(null)
   const [showTrip, setShowTrip] = useState(false)
@@ -285,11 +313,13 @@ export default function App() {
             units={units}
             label={rangeLabel(range, applied.from, applied.to, activities)}
             activities={activities}
+            onSelectActivity={handleSelectActivity}
           />
           <ActivityFeed
             activities={filtered}
             selected={selSet}
             detailId={detailId}
+            highlightId={highlightId}
             onToggle={toggle}
             onOpen={openDetail}
             typeFilter={typeFilter}

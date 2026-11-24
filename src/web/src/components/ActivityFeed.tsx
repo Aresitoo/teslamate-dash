@@ -7,6 +7,7 @@ type Props = {
   activities: Activity[]
   selected: Set<string>
   detailId: string | null
+  highlightId?: string | null
   onToggle: (id: string, idx: number, shift: boolean) => void
   onOpen: (id: string) => void
   typeFilter: TypeFilter
@@ -83,17 +84,21 @@ export default function ActivityFeed(p: Props) {
           const isCharge = a.kind === 'charge'
           const sel = p.selected.has(a.id)
           const active = p.detailId === a.id
+          const isHighlighted = p.highlightId === a.id
           return (
             <div
               key={a.id}
-              className={sel || active ? undefined : 'row-hover'}
+              id={'activity-row-' + a.id}
+              className={sel || active || isHighlighted ? undefined : 'row-hover'}
               style={{
-                display: 'flex', gap: 11, alignItems: 'center', padding: '10px 11px', borderRadius: 12, cursor: 'pointer', transition: 'background .12s',
-                ...(active
-                  ? { background: 'var(--row-active)', boxShadow: 'inset 0 0 0 1px var(--row-active-border)' }
-                  : sel
-                    ? { background: 'rgba(224,34,58,0.10)', boxShadow: 'inset 0 0 0 1px rgba(224,34,58,0.35)' }
-                    : {}),
+                display: 'flex', gap: 11, alignItems: 'center', padding: '10px 11px', borderRadius: 12, cursor: 'pointer', transition: 'all .25s ease',
+                ...(isHighlighted
+                  ? { background: 'var(--type-active)', boxShadow: 'inset 0 0 0 1.5px rgba(255, 255, 255, 0.45), 0 0 16px rgba(255, 255, 255, 0.15)' }
+                  : active
+                    ? { background: 'var(--row-active)', boxShadow: 'inset 0 0 0 1px var(--row-active-border)' }
+                    : sel
+                      ? { background: 'rgba(224,34,58,0.10)', boxShadow: 'inset 0 0 0 1px rgba(224,34,58,0.35)' }
+                      : {}),
               }}
             >
               <div
