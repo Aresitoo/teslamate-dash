@@ -531,18 +531,46 @@ SELECT COALESCE(max(ch.charger_power),0)::float8,
                                     cp.end_ideal_range_km - cp.start_ideal_range_km, 0))::float8
           FROM charging_processes cp WHERE cp.id = $1),
        (SELECT cp.charge_energy_used::float8 FROM charging_processes cp WHERE cp.id = $1),
-       (SELECT cp.charge_energy_added::float8 FROM charging_processes cp WHERE cp.id = $1)
+       (SELECT cp.charge_energy_added::float8 FROM charging_processes cp WHERE cp.id = $1),
+       COALESCE(max(ch.charger_voltage), 0)::int,
+       COALESCE(max(ch.charger_actual_current), 0)::int,
+       COALESCE(max(ch.charger_phases), 0)::int,
+       COALESCE(bool_or(ch.fast_charger_present), false),
+       COALESCE(max(NULLIF(NULLIF(ch.fast_charger_brand, '<invalid>'), '')), ''),
+       COALESCE(max(NULLIF(NULLIF(ch.fast_charger_type, '<invalid>'), '')), ''),
+       COALESCE(bool_or(ch.battery_heater), false)
 FROM charges ch
 WHERE ch.charging_process_id = $1 AND ch.charger_power > 0`
 	var peak, avg, min, rangeAdded float64
 	var energyUsed, energyAdded *float64
-	if err := d.pool.QueryRow(ctx, qAgg, cpID).Scan(&peak, &avg, &min, &rangeAdded, &energyUsed, &energyAdded); err != nil {
+	var volt, curr, phases int
+	var fast, heater bool
+	var brand, ctype string
+	if err := d.pool.QueryRow(ctx, qAgg, cpID).Scan(&peak, &avg, &min, &rangeAdded, &energyUsed, &energyAdded, &volt, &curr, &phases, &fast, &brand, &ctype, &heater); err != nil {
 		return err
 	}
 	det.PeakKw = peak
 	det.AvgKw = math.Round(avg)
 	det.MinKw = min
 	det.RangeAddedKm = math.Round(rangeAdded)
+	det.FastCharger = fast
+	det.ChargerBrand = brand
+	det.ChargerType = ctype
+	det.BatteryHeater = heater
+	if !fast {
+		if volt > 0 {
+			v := volt
+			det.ChargerVoltage = &v
+		}
+		if curr > 0 {
+			c := curr
+			det.ChargerCurrent = &c
+		}
+		if phases > 0 {
+			p := phases
+			det.ChargerPhases = &p
+		}
+	}
 	if energyUsed != nil && *energyUsed > 0 {
 		eu := math.Round(*energyUsed*10) / 10
 		det.EnergyUsed = &eu

@@ -132,7 +132,14 @@ type Detail struct {
 	RangeAddedKm float64      `json:"rangeAddedKm,omitempty"`
 	RatePerKwh   *float64     `json:"ratePerKwh,omitempty"` // charges: cost / kWh
 	EnergyUsed   *float64     `json:"energyUsed,omitempty"` // charges: grid energy used in kWh
-	ChargerEff   *float64     `json:"chargerEff,omitempty"` // charges: added / used efficiency percentage
+	ChargerEff     *float64     `json:"chargerEff,omitempty"` // charges: added / used efficiency percentage
+	ChargerVoltage *int         `json:"chargerVoltage,omitempty"`
+	ChargerCurrent *int         `json:"chargerCurrent,omitempty"`
+	ChargerPhases  *int         `json:"chargerPhases,omitempty"`
+	FastCharger    bool         `json:"fastCharger,omitempty"`
+	ChargerBrand   string       `json:"chargerBrand,omitempty"`
+	ChargerType    string       `json:"chargerType,omitempty"`
+	BatteryHeater  bool         `json:"batteryHeater,omitempty"`
 }
 
 type SeriesPoint struct {

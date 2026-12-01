@@ -124,6 +124,13 @@ export type ActivityDetail = Activity & {
   ratePerKwh?: number
   energyUsed?: number
   chargerEff?: number
+  chargerVoltage?: number
+  chargerCurrent?: number
+  chargerPhases?: number
+  fastCharger?: boolean
+  chargerBrand?: string
+  chargerType?: string
+  batteryHeater?: boolean
 }
 
 export type Window = { from?: string; to?: string }

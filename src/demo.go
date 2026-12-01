@@ -325,6 +325,10 @@ func (s *demoStore) Detail(ctx context.Context, id string) (*Detail, error) {
 		det.RatePerKwh = &rate
 		det.ChargerEff = &eff
 		det.EnergyUsed = &used
+		v, a, ph := 235, 16, 1
+		det.ChargerVoltage = &v
+		det.ChargerCurrent = &a
+		det.ChargerPhases = &ph
 		return det, nil
 	}
 	return nil, nil

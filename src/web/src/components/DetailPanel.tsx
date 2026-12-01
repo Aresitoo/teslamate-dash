@@ -193,6 +193,53 @@ export default function DetailPanel({ id, units, economics, onClose, onPrev, onN
                   <StatCard label={loc('peak')} value={Math.round(d.peakKw ?? 0)} unit="kW" />
                   <StatCard label={loc('average')} value={Math.round(d.avgKw ?? 0)} unit="kW" />
                   <StatCard label={loc('outsideTemp')} value={d.outsideTemp != null ? tempFormatted(d.outsideTemp) : '—'} unit={d.outsideTemp != null ? tempUnit : ''} />
+                  {(() => {
+                    const rangeKm = (d.rangeAddedKm ?? 0) > 0 ? d.rangeAddedKm! : (d.kWh ?? 0) / 0.172
+                    const gasPrice = economics?.fuel_price_gasolina_95 ?? 1.569
+                    const baselineL = economics?.baselines?.saloon ?? 6.0
+                    const petrolCost = (rangeKm / 100) * baselineL * gasPrice
+                    const chargeCost = d.cost ?? 0
+                    const saved = Math.max(0, petrolCost - chargeCost)
+                    const lossKwh = d.energyUsed != null && d.energyUsed > (d.kWh ?? 0) ? d.energyUsed - (d.kWh ?? 0) : null
+                    const specs: string[] = []
+                    if (d.fastCharger) {
+                      const label = [d.chargerBrand, d.chargerType].filter(Boolean).join(' ')
+                      specs.push(label || 'DC Fast')
+                    } else if (d.chargerVoltage) {
+                      const parts = [`${d.chargerVoltage} V`]
+                      if (d.chargerCurrent) parts.push(`${d.chargerCurrent} A`)
+                      if (d.chargerPhases) parts.push(`${d.chargerPhases}P`)
+                      specs.push(parts.join(' · '))
+                    }
+                    return (
+                      <StatCard
+                        label="Saved vs Gas"
+                        value={rangeKm > 0 ? `+${saved.toFixed(2)}` : '—'}
+                        unit={rangeKm > 0 ? '€' : ''}
+                        sub={
+                          <span>
+                            {d.energyUsed != null && (
+                              <span style={{ color: 'var(--muted-2)' }}>
+                                Drawn: {d.energyUsed.toFixed(1)} kWh
+                                {lossKwh != null && lossKwh > 0.05 ? ` (-${lossKwh.toFixed(1)} loss)` : ''}
+                              </span>
+                            )}
+                            {specs.length > 0 && (
+                              <span style={{ marginLeft: d.energyUsed != null ? 8 : 0, color: '#7d9bf0' }}>
+                                {d.energyUsed != null ? '· ' : ''}{specs[0]}
+                              </span>
+                            )}
+                            {d.batteryHeater && (
+                              <span style={{ marginLeft: 8, color: '#ffb74d' }}>
+                                · Heated
+                              </span>
+                            )}
+                          </span>
+                        }
+                        span={3}
+                      />
+                    )
+                  })()}
                 </>
               ) : (
                 <>
