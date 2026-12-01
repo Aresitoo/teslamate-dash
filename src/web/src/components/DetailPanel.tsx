@@ -184,15 +184,6 @@ export default function DetailPanel({ id, units, economics, onClose, onPrev, onN
             <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', gap: 9, marginBottom: 14 }}>
               {isCharge ? (
                 <>
-                  <StatCard label={loc('energy')} value={`+${d.kWh}`} unit="kWh" />
-                  <StatCard label={loc('duration')} value={fmtHShort(d.durMin)} unit="" />
-                  <StatCard label={loc('rangeAdded')} value={fmtInt(kmToUnit(d.rangeAddedKm ?? 0, units))} unit={units} />
-                  <StatCard label={loc('cost')} value={costVal} unit={costUnit} />
-                  <StatCard label={loc('gridRate')} value={rateVal} unit={rateUnit} />
-                  <StatCard label={loc('chargerEff')} value={d.chargerEff != null ? `${d.chargerEff}` : '—'} unit={d.chargerEff != null ? '%' : ''} />
-                  <StatCard label={loc('peak')} value={Math.round(d.peakKw ?? 0)} unit="kW" />
-                  <StatCard label={loc('average')} value={Math.round(d.avgKw ?? 0)} unit="kW" />
-                  <StatCard label={loc('outsideTemp')} value={d.outsideTemp != null ? tempFormatted(d.outsideTemp) : '—'} unit={d.outsideTemp != null ? tempUnit : ''} />
                   {(() => {
                     const rangeKm = (d.rangeAddedKm ?? 0) > 0 ? d.rangeAddedKm! : (d.kWh ?? 0) / 0.172
                     const gasPrice = economics?.fuel_price_gasolina_95 ?? 1.569
@@ -219,23 +210,21 @@ export default function DetailPanel({ id, units, economics, onClose, onPrev, onN
 
                     return (
                       <>
+                        {/* Row 1: Session */}
+                        <StatCard label={loc('energy')} value={`+${d.kWh}`} unit="kWh" />
+                        <StatCard label={loc('duration')} value={fmtHShort(d.durMin)} unit="" />
+                        <StatCard label={loc('rangeAdded')} value={fmtInt(kmToUnit(d.rangeAddedKm ?? 0, units))} unit={units} />
+                        {/* Row 2: Money */}
+                        <StatCard label={loc('cost')} value={costVal} unit={costUnit} />
+                        <StatCard label={loc('gridRate')} value={rateVal} unit={rateUnit} />
                         <StatCard
                           label="Saved vs Gas"
                           value={rangeKm > 0 ? `+${saved.toFixed(2)}` : '—'}
                           unit={rangeKm > 0 ? '€' : ''}
                         />
-                        <StatCard
-                          label="Wall Drawn"
-                          value={d.energyUsed != null ? d.energyUsed.toFixed(1) : '—'}
-                          unit={d.energyUsed != null ? 'kWh' : ''}
-                          sub={
-                            lossKwh != null && lossKwh > 0.05 ? (
-                              <span style={{ color: 'var(--muted-2)' }}>
-                                -{lossKwh.toFixed(1)} kWh loss
-                              </span>
-                            ) : undefined
-                          }
-                        />
+                        {/* Row 3: Power & Supply */}
+                        <StatCard label={loc('peak')} value={Math.round(d.peakKw ?? 0)} unit="kW" />
+                        <StatCard label={loc('average')} value={Math.round(d.avgKw ?? 0)} unit="kW" />
                         <StatCard
                           label="Supply"
                           value={supplyVal}
@@ -248,6 +237,21 @@ export default function DetailPanel({ id, units, economics, onClose, onPrev, onN
                             ) : undefined
                           }
                         />
+                        {/* Row 4: Efficiency & Ambient */}
+                        <StatCard
+                          label="Wall Drawn"
+                          value={d.energyUsed != null ? d.energyUsed.toFixed(1) : '—'}
+                          unit={d.energyUsed != null ? 'kWh' : ''}
+                          sub={
+                            lossKwh != null && lossKwh > 0.05 ? (
+                              <span style={{ color: 'var(--muted-2)' }}>
+                                -{lossKwh.toFixed(1)} kWh loss
+                              </span>
+                            ) : undefined
+                          }
+                        />
+                        <StatCard label={loc('chargerEff')} value={d.chargerEff != null ? `${d.chargerEff}` : '—'} unit={d.chargerEff != null ? '%' : ''} />
+                        <StatCard label={loc('outsideTemp')} value={d.outsideTemp != null ? tempFormatted(d.outsideTemp) : '—'} unit={d.outsideTemp != null ? tempUnit : ''} />
                       </>
                     )
                   })()}
