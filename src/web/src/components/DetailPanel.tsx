@@ -201,43 +201,54 @@ export default function DetailPanel({ id, units, economics, onClose, onPrev, onN
                     const chargeCost = d.cost ?? 0
                     const saved = Math.max(0, petrolCost - chargeCost)
                     const lossKwh = d.energyUsed != null && d.energyUsed > (d.kWh ?? 0) ? d.energyUsed - (d.kWh ?? 0) : null
-                    const specs: string[] = []
+
+                    let supplyVal: string | number = '—'
+                    let supplyUnit = ''
+                    const supplySubParts: string[] = []
                     if (d.fastCharger) {
-                      const label = [d.chargerBrand, d.chargerType].filter(Boolean).join(' ')
-                      specs.push(label || 'DC Fast')
+                      supplyVal = d.chargerBrand || 'DC'
+                      supplyUnit = d.chargerType || 'Fast'
+                      if (d.batteryHeater) supplySubParts.push('Heated')
                     } else if (d.chargerVoltage) {
-                      const parts = [`${d.chargerVoltage} V`]
-                      if (d.chargerCurrent) parts.push(`${d.chargerCurrent} A`)
-                      if (d.chargerPhases) parts.push(`${d.chargerPhases}P`)
-                      specs.push(parts.join(' · '))
+                      supplyVal = d.chargerVoltage
+                      supplyUnit = 'V'
+                      if (d.chargerCurrent) supplySubParts.push(`${d.chargerCurrent} A`)
+                      if (d.chargerPhases) supplySubParts.push(`${d.chargerPhases}P`)
+                      if (d.batteryHeater) supplySubParts.push('Heated')
                     }
+
                     return (
-                      <StatCard
-                        label="Saved vs Gas"
-                        value={rangeKm > 0 ? `+${saved.toFixed(2)}` : '—'}
-                        unit={rangeKm > 0 ? '€' : ''}
-                        sub={
-                          <span>
-                            {d.energyUsed != null && (
+                      <>
+                        <StatCard
+                          label="Saved vs Gas"
+                          value={rangeKm > 0 ? `+${saved.toFixed(2)}` : '—'}
+                          unit={rangeKm > 0 ? '€' : ''}
+                        />
+                        <StatCard
+                          label="Wall Drawn"
+                          value={d.energyUsed != null ? d.energyUsed.toFixed(1) : '—'}
+                          unit={d.energyUsed != null ? 'kWh' : ''}
+                          sub={
+                            lossKwh != null && lossKwh > 0.05 ? (
                               <span style={{ color: 'var(--muted-2)' }}>
-                                Drawn: {d.energyUsed.toFixed(1)} kWh
-                                {lossKwh != null && lossKwh > 0.05 ? ` (-${lossKwh.toFixed(1)} loss)` : ''}
+                                -{lossKwh.toFixed(1)} kWh loss
                               </span>
-                            )}
-                            {specs.length > 0 && (
-                              <span style={{ marginLeft: d.energyUsed != null ? 8 : 0, color: '#7d9bf0' }}>
-                                {d.energyUsed != null ? '· ' : ''}{specs[0]}
+                            ) : undefined
+                          }
+                        />
+                        <StatCard
+                          label="Supply"
+                          value={supplyVal}
+                          unit={supplyUnit}
+                          sub={
+                            supplySubParts.length > 0 ? (
+                              <span style={{ color: d.batteryHeater ? '#ffb74d' : '#7d9bf0' }}>
+                                {supplySubParts.join(' · ')}
                               </span>
-                            )}
-                            {d.batteryHeater && (
-                              <span style={{ marginLeft: 8, color: '#ffb74d' }}>
-                                · Heated
-                              </span>
-                            )}
-                          </span>
-                        }
-                        span={3}
-                      />
+                            ) : undefined
+                          }
+                        />
+                      </>
                     )
                   })()}
                 </>
