@@ -11,11 +11,12 @@ import (
 // container next to TeslaMate. It reuses TeslaMate's DATABASE_* names, and lets
 // you override any of them with a TC_ prefix.
 type Config struct {
-	Port        string
-	Demo        bool
-	Units       string // "km" or "mi"
-	MapStyleURL string
-	Title       string
+	Port         string
+	Demo         bool
+	Units        string // "km" or "mi"
+	MapStyleURL  string
+	Title        string
+	HAWebhookURL string
 
 	dbHost string
 	dbPort string
@@ -30,10 +31,11 @@ func loadConfig() Config {
 	dsn := os.Getenv("TC_DSN")
 
 	c := Config{
-		Port:        firstEnv("4001", "TC_PORT"),
-		Units:       firstEnv("km", "TC_UNITS"),
-		MapStyleURL: firstEnv("https://tiles.openfreemap.org/styles/positron", "TC_MAP_STYLE_URL"),
-		Title:       firstEnv("TeslaMate Dash", "TC_TITLE"),
+		Port:         firstEnv("4001", "TC_PORT"),
+		Units:        firstEnv("km", "TC_UNITS"),
+		MapStyleURL:  firstEnv("https://tiles.openfreemap.org/styles/positron", "TC_MAP_STYLE_URL"),
+		Title:        firstEnv("TeslaMate Dash", "TC_TITLE"),
+		HAWebhookURL: firstEnv("", "HA_WEBHOOK_URL"),
 
 		dbHost: dbHost,
 		dbPort: firstEnv("5432", "TC_DATABASE_PORT", "DATABASE_PORT"),

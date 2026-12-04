@@ -64,7 +64,7 @@ func registerAPI(mux *http.ServeMux, s Store, cfg Config) {
 
 	// The DB is append-only history, so summary and activities are cached
 	// briefly per exact query.
-	
+
 	mux.HandleFunc("/api/standby", func(w http.ResponseWriter, r *http.Request) {
 		if v, ok := cache.get(r.URL.RequestURI()); ok {
 			respond(w, v, nil)
@@ -110,6 +110,104 @@ func registerAPI(mux *http.ServeMux, s Store, cfg Config) {
 	})
 
 	// Detail payload for one activity (drive series / charge curve).
+	mux.HandleFunc("GET /api/calibration", func(w http.ResponseWriter, r *http.Request) {
+		carID, _ := strconv.Atoi(r.URL.Query().Get("car_id"))
+		if carID <= 0 {
+			carID = 1
+		}
+		tripOverride := r.URL.Query().Get("trip_target")
+		sentryParam := r.URL.Query().Get("sentry")
+		drivingParam := r.URL.Query().Get("driving")
+		facts, err := s.BmsFacts(r.Context(), carID, 20)
+		if err != nil {
+			respond(w, nil, err)
+			return
+		}
+		bmsCfg := loadBmsConfig(facts)
+		if bmsCfg.DeepSocTarget != 20 {
+			if f2, err2 := s.BmsFacts(r.Context(), carID, bmsCfg.DeepSocTarget); err2 == nil {
+				facts = f2
+			}
+		}
+		solar := loadSolarData()
+		sched := loadBmsSchedule()
+		resp := buildBmsCalibration(facts, bmsCfg, solar, sched, tripOverride, sentryParam, drivingParam)
+		respond(w, resp, nil)
+	})
+
+	mux.HandleFunc("/api/bms-config", func(w http.ResponseWriter, r *http.Request) {
+		if r.Method == http.MethodGet {
+			facts, _ := s.BmsFacts(r.Context(), 1, 20)
+			respond(w, loadBmsConfig(facts), nil)
+			return
+		}
+		if r.Method != http.MethodPost {
+			writeJSON(w, http.StatusMethodNotAllowed, map[string]string{"error": "method not allowed"})
+			return
+		}
+		var req BmsConfig
+		if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+			writeJSON(w, http.StatusBadRequest, map[string]string{"error": err.Error()})
+			return
+		}
+		if err := saveJSONAtomic(econFilePath("bms_config.json"), req); err != nil {
+			respond(w, nil, err)
+			return
+		}
+		respond(w, req, nil)
+	})
+
+	mux.HandleFunc("POST /api/bms-schedule", func(w http.ResponseWriter, r *http.Request) {
+		var req struct {
+			Action        string `json:"action"` // accept | manual | pause | resume | cancel
+			SolarStartISO string `json:"solar_start_iso"`
+			BoostStartISO string `json:"boost_start_iso"`
+			TargetEndISO  string `json:"target_end_iso"`
+		}
+		if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+			writeJSON(w, http.StatusBadRequest, map[string]string{"error": err.Error()})
+			return
+		}
+		sched := loadBmsSchedule()
+		nowStr := time.Now().UTC().Format(time.RFC3339)
+		switch req.Action {
+		case "accept", "manual":
+			sched.Status = "scheduled"
+			sched.Mode = req.Action
+			sched.SolarStartISO = req.SolarStartISO
+			sched.BoostStartISO = req.BoostStartISO
+			sched.TargetEndISO = req.TargetEndISO
+			sched.Paused = false
+		case "pause":
+			sched.Status = "paused"
+			sched.Paused = true
+		case "resume":
+			sched.Status = "scheduled"
+			sched.Paused = false
+		case "cancel", "restore":
+			sched.Status = "idle"
+			sched.Paused = false
+		default:
+			writeJSON(w, http.StatusBadRequest, map[string]string{"error": "invalid action"})
+			return
+		}
+		sched.UpdatedAt = nowStr
+		ok, whErr := sendHAWebhook(cfg.HAWebhookURL, map[string]any{
+			"action":          req.Action,
+			"solar_start_iso": sched.SolarStartISO,
+			"boost_start_iso": sched.BoostStartISO,
+			"target_end_iso":  sched.TargetEndISO,
+			"paused":          sched.Paused,
+		})
+		sched.LastWebhookOK = ok
+		sched.LastWebhookErr = whErr
+		if err := saveJSONAtomic(econFilePath("bms_schedule.json"), sched); err != nil {
+			respond(w, nil, err)
+			return
+		}
+		respond(w, sched, nil)
+	})
+
 	mux.HandleFunc("GET /api/activities/{id}", func(w http.ResponseWriter, r *http.Request) {
 		if v, ok := cache.get(r.URL.RequestURI()); ok {
 			respond(w, v, nil)

@@ -1,3 +1,5 @@
+import { BmsCalibrationPanel } from './BmsCalibrationPanel'
+import type { BmsCalibrationResponse } from '../api'
 import { useState, useRef } from 'react'
 import type { Activity, EconomicsData, Summary, StandbyDrain, Window } from '../api'
 import { api } from '../api'
@@ -15,6 +17,19 @@ type Props = {
   onSelectActivity?: (id: string) => void
   carId?: number | null
   win?: Window
+  onBmsActiveChange?: (active: boolean) => void
+  bmsState?: {
+    data: BmsCalibrationResponse | null
+    loading: boolean
+    err: string | null
+    tripInput: string
+    busy: boolean
+    toast: string | null
+    onTripInputChange: (val: string) => void
+    onRecalc: (trip: string) => void
+    onOpenPane: (tab: 'forecast' | 'manual' | 'settings') => void
+    onDispatchSchedule: (action: 'accept' | 'manual' | 'pause' | 'resume' | 'cancel' | 'restore') => void
+  }
 }
 
 function Sparkline({ values, color }: { values: number[]; color: string }) {
@@ -915,11 +930,15 @@ function StandbyDrainPanel({ standby, loading }: { standby: StandbyDrain | null;
   )
 }
 
-export default function KpiGrid({ summary, lifetimeSummary, economics, units, label, activities, onSelectActivity, carId, win }: Props) {
+export default function KpiGrid({ summary, lifetimeSummary, economics, units, label, activities, onSelectActivity, carId, win, onBmsActiveChange, bmsState }: Props) {
   const [view, setView] = useState<'telemetry' | 'economics' | 'insights'>('telemetry')
-  const [insightTab, setInsightTab] = useState<'scatter' | 'sources' | 'coverage' | 'standby'>('sources')
+  const [insightTab, setInsightTab] = useState<'scatter' | 'sources' | 'coverage' | 'standby' | 'bms'>('sources')
   const [standby, setStandby] = useState<StandbyDrain | null>(null)
   const [loadingStandby, setLoadingStandby] = useState(false)
+
+  useEffect(() => {
+    onBmsActiveChange?.(view === 'insights' && insightTab === 'bms')
+  }, [view, insightTab, onBmsActiveChange])
 
   useEffect(() => {
     if (insightTab === 'standby' && !standby) {
@@ -1012,7 +1031,7 @@ export default function KpiGrid({ summary, lifetimeSummary, economics, units, la
   ]
 
   return (
-    <div style={{ flex: '0 0 auto', padding: '14px 18px 12px' }}>
+    <div style={{ flex: view === 'insights' && insightTab === 'bms' ? '1 1 auto' : '0 0 auto', minHeight: 0, overflowY: view === 'insights' && insightTab === 'bms' ? 'auto' : 'visible', padding: '14px 18px 12px' }}>
       {/* Top Bar: View Switcher and Range Label */}
       <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 12, gap: 8 }}>
         <div style={{ display: 'flex', gap: 2, background: 'var(--chip)', padding: '2px 3px', borderRadius: 8, border: '1px solid var(--border)', flexShrink: 0 }}>
@@ -1280,9 +1299,9 @@ export default function KpiGrid({ summary, lifetimeSummary, economics, units, la
                 display: 'inline-flex',
                 alignItems: 'center',
                 justifyContent: 'center',
-                gap: 4,
-                padding: '4px 4px',
-                fontSize: 10,
+                gap: 2,
+                padding: '4px 2px',
+                fontSize: 9.5,
                 fontWeight: insightTab === 'sources' ? 600 : 500,
                 borderRadius: 6,
                 border: insightTab === 'sources' ? '1px solid var(--border-type-active)' : '1px solid transparent',
@@ -1310,9 +1329,9 @@ export default function KpiGrid({ summary, lifetimeSummary, economics, units, la
                 display: 'inline-flex',
                 alignItems: 'center',
                 justifyContent: 'center',
-                gap: 4,
-                padding: '4px 4px',
-                fontSize: 10,
+                gap: 2,
+                padding: '4px 2px',
+                fontSize: 9.5,
                 fontWeight: insightTab === 'scatter' ? 600 : 500,
                 borderRadius: 6,
                 border: insightTab === 'scatter' ? '1px solid var(--border-type-active)' : '1px solid transparent',
@@ -1329,7 +1348,7 @@ export default function KpiGrid({ summary, lifetimeSummary, economics, units, la
                 <path d="M9.5 7.5V3.5a1.5 1.5 0 0 0-3 0v4a3 3 0 1 0 3 0z" />
                 <circle cx="8" cy="11.5" r="1.2" fill="currentColor" />
               </svg>
-              <span>Temp / Wh</span>
+              <span>Temp/Wh</span>
             </button>
             <button
               onClick={() => setInsightTab('coverage')}
@@ -1340,9 +1359,9 @@ export default function KpiGrid({ summary, lifetimeSummary, economics, units, la
                 display: 'inline-flex',
                 alignItems: 'center',
                 justifyContent: 'center',
-                gap: 4,
-                padding: '4px 4px',
-                fontSize: 10,
+                gap: 2,
+                padding: '4px 2px',
+                fontSize: 9.5,
                 fontWeight: insightTab === 'coverage' ? 600 : 500,
                 borderRadius: 6,
                 border: insightTab === 'coverage' ? '1px solid var(--border-type-active)' : '1px solid transparent',
@@ -1370,9 +1389,9 @@ export default function KpiGrid({ summary, lifetimeSummary, economics, units, la
                 display: 'inline-flex',
                 alignItems: 'center',
                 justifyContent: 'center',
-                gap: 4,
-                padding: '4px 4px',
-                fontSize: 10,
+                gap: 2,
+                padding: '4px 2px',
+                fontSize: 9.5,
                 fontWeight: insightTab === 'standby' ? 600 : 500,
                 borderRadius: 6,
                 border: insightTab === 'standby' ? '1px solid var(--border-type-active)' : '1px solid transparent',
@@ -1392,6 +1411,35 @@ export default function KpiGrid({ summary, lifetimeSummary, economics, units, la
               </svg>
               <span>Standby</span>
             </button>
+            <button
+              onClick={() => setInsightTab('bms')}
+              title="BMS Calibration Coach"
+              style={{
+                flex: 1,
+                minWidth: 0,
+                display: 'inline-flex',
+                alignItems: 'center',
+                justifyContent: 'center',
+                gap: 2,
+                padding: '4px 2px',
+                fontSize: 9.5,
+                fontWeight: insightTab === 'bms' ? 600 : 500,
+                borderRadius: 6,
+                border: insightTab === 'bms' ? '1px solid var(--border-type-active)' : '1px solid transparent',
+                background: insightTab === 'bms' ? 'var(--type-active)' : 'transparent',
+                color: insightTab === 'bms' ? 'var(--type-active-text)' : 'var(--muted-2)',
+                cursor: 'pointer',
+                boxShadow: insightTab === 'bms' ? '0 1px 3px rgba(0,0,0,0.25)' : 'none',
+                transition: 'all 0.15s ease',
+                textAlign: 'center',
+                whiteSpace: 'nowrap',
+              }}
+            >
+              <svg width="10" height="10" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" style={{ opacity: insightTab === 'bms' ? 1 : 0.65, flexShrink: 0 }}>
+                <path d="M9 1.5L4 9h4l-1 5.5L12 7H8l1-5.5z" />
+              </svg>
+              <span>BMS</span>
+            </button>
           </div>
 
           {/* Active Insight Panel */}
@@ -1401,6 +1449,10 @@ export default function KpiGrid({ summary, lifetimeSummary, economics, units, la
             <TempEfficiencyScatter activities={activities} onSelectActivity={onSelectActivity} />
           ) : insightTab === 'standby' ? (
             <StandbyDrainPanel standby={standby} loading={loadingStandby} />
+          ) : insightTab === 'bms' ? (
+            bmsState ? (
+              <BmsCalibrationPanel {...bmsState} />
+            ) : null
           ) : (
             <DataCoverageCard summary={summary} lifetimeSummary={lifetimeSummary} economics={economics} activities={activities} />
           )}

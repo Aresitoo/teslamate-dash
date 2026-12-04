@@ -575,7 +575,7 @@ WHERE ch.charging_process_id = $1 AND ch.charger_power > 0`
 		eu := math.Round(*energyUsed*10) / 10
 		det.EnergyUsed = &eu
 		if energyAdded != nil && *energyAdded > 0 {
-			eff := math.Round((*energyAdded / *energyUsed) * 1000) / 10
+			eff := math.Round((*energyAdded / *energyUsed)*1000) / 10
 			det.ChargerEff = &eff
 		}
 	}
@@ -587,7 +587,7 @@ WHERE ch.charging_process_id = $1 AND ch.charger_power > 0`
 			denom = *energyAdded
 		}
 		if denom > 0 {
-			rate := math.Round((*det.Cost / denom) * 1000) / 1000
+			rate := math.Round((*det.Cost/denom)*1000) / 1000
 			det.RatePerKwh = &rate
 		}
 	}
@@ -636,7 +636,6 @@ ORDER BY drive_id, rn`
 	}
 	return out, nil
 }
-
 
 func (d *DB) Standby(ctx context.Context, r Range) (StandbyDrain, error) {
 	from, to := r.From, r.To
@@ -754,7 +753,7 @@ WHERE ($3::int IS NULL OR c.car_id = $3)
 	out.TotalCostEur = math.Round((out.HomeSleepCost+out.AwaySentryCost)*100) / 100
 
 	if out.ParkedHours > 0 {
-		out.AvgWatts = math.Round((out.TotalKWh / out.ParkedHours) * 10000) / 10
+		out.AvgWatts = math.Round((out.TotalKWh/out.ParkedHours)*10000) / 10
 	}
 	out.TotalKWh = math.Round(out.TotalKWh*10) / 10
 	out.HomeSleepKWh = math.Round(out.HomeSleepKWh*10) / 10
@@ -762,6 +761,131 @@ WHERE ($3::int IS NULL OR c.car_id = $3)
 	out.ParkedHours = math.Round(out.ParkedHours*10) / 10
 	out.HomeSleepHours = math.Round(out.HomeSleepHours*10) / 10
 	out.AwaySentryHours = math.Round(out.AwaySentryHours*10) / 10
+
+	return out, nil
+}
+
+func (db *DB) BmsFacts(ctx context.Context, carID int, deepTarget int) (BmsDbFacts, error) {
+	if carID <= 0 {
+		carID = 1
+	}
+	if deepTarget <= 0 {
+		deepTarget = 20
+	}
+	out := BmsDbFacts{
+		CurrentSoC:      50,
+		PackCapacityKwh: 60.0,
+		AvgWhPerKm:      172.0,
+		AvgAcEffPct:     88.0,
+	}
+
+	var last100, lastDeep *time.Time
+	_ = db.pool.QueryRow(ctx, `
+		SELECT MAX(end_date)
+		FROM charging_processes
+		WHERE car_id = $1 AND end_battery_level >= 99
+	`, carID).Scan(&last100)
+	out.Last100At = last100
+
+	_ = db.pool.QueryRow(ctx, `
+		SELECT MAX(end_date)
+		FROM charging_processes
+		WHERE car_id = $1 AND start_battery_level <= $2 AND end_battery_level >= 99
+	`, carID, deepTarget).Scan(&lastDeep)
+	out.LastDeepAt = lastDeep
+
+	var acEff float64
+	if err := db.pool.QueryRow(ctx, `
+		SELECT COALESCE(AVG(charge_energy_added / NULLIF(charge_energy_used, 0) * 100), 88.0)::float8
+		FROM charging_processes
+		WHERE car_id = $1 AND charge_energy_used > 2 AND charge_energy_added > 1
+	`, carID).Scan(&acEff); err == nil && acEff >= 75 && acEff <= 98 {
+		out.AvgAcEffPct = acEff
+	}
+
+	var soc int
+	var idealKm, carEff float64
+	var socAt time.Time
+	_ = db.pool.QueryRow(ctx, `SELECT COALESCE(efficiency, 0.13452)::float8 FROM cars WHERE id = $1`, carID).Scan(&carEff)
+	if carEff <= 0 {
+		carEff = 0.13452
+	}
+	if err := db.pool.QueryRow(ctx, `
+		SELECT COALESCE(usable_battery_level, battery_level)::int,
+		       COALESCE(ideal_battery_range_km, 0)::float8,
+		       date
+		FROM positions
+		WHERE car_id = $1 AND battery_level IS NOT NULL
+		ORDER BY date DESC LIMIT 1
+	`, carID).Scan(&soc, &idealKm, &socAt); err == nil {
+		out.CurrentSoC = soc
+		out.CurrentSoCAt = socAt
+		if soc > 5 && idealKm > 20 {
+			pack := (idealKm / (float64(soc) / 100.0)) * carEff
+			if pack >= 45 && pack <= 110 {
+				out.PackCapacityKwh = pack
+			}
+		}
+	}
+
+	var totalKm90, totalRangeDeltaKm float64
+	_ = db.pool.QueryRow(ctx, `
+		SELECT COALESCE(SUM(distance), 0)::float8,
+		       COALESCE(SUM(GREATEST(0, start_ideal_range_km - end_ideal_range_km)), 0)::float8
+		FROM drives
+		WHERE car_id = $1 AND start_date >= NOW() - INTERVAL '90 days' AND distance > 0.2
+	`, carID).Scan(&totalKm90, &totalRangeDeltaKm)
+	if totalKm90 > 50 && totalRangeDeltaKm > 10 {
+		whKm := (totalRangeDeltaKm * carEff * 1000.0) / totalKm90
+		if whKm >= 100 && whKm <= 300 {
+			out.AvgWhPerKm = whKm
+		}
+	}
+
+	rows, err := db.pool.Query(ctx, `
+		SELECT EXTRACT(DOW FROM start_date AT TIME ZONE 'Europe/Madrid')::int AS dow,
+		       COALESCE(SUM(distance), 0)::float8
+		FROM drives
+		WHERE car_id = $1 AND start_date >= NOW() - INTERVAL '90 days' AND distance > 0.2
+		GROUP BY dow
+	`, carID)
+	if err == nil {
+		defer rows.Close()
+		for rows.Next() {
+			var dow int
+			var sumKm float64
+			if rows.Scan(&dow, &sumKm) == nil && dow >= 0 && dow < 7 {
+				out.WeekdayAvgKm[dow] = sumKm / 12.85
+			}
+		}
+	}
+
+	var carState string
+	if err := db.pool.QueryRow(ctx, `
+		SELECT COALESCE(state, 'online')
+		FROM states
+		WHERE car_id = $1
+		ORDER BY start_date DESC LIMIT 1
+	`, carID).Scan(&carState); err == nil && carState != "" {
+		out.CarState = carState
+	} else {
+		out.CarState = "online"
+	}
+
+	var openDrive int
+	if err := db.pool.QueryRow(ctx, `
+		SELECT COUNT(*)::int FROM drives WHERE car_id = $1 AND end_date IS NULL
+	`, carID).Scan(&openDrive); err == nil && openDrive > 0 {
+		out.CarState = "driving"
+	}
+
+	_ = db.pool.QueryRow(ctx, `
+		SELECT COALESCE(SUM(distance), 0)::float8
+		FROM drives
+		WHERE car_id = $1
+		  AND start_date >= date_trunc('day', NOW() AT TIME ZONE 'Europe/Madrid') AT TIME ZONE 'Europe/Madrid'
+		  AND distance > 0.1
+	`, carID).Scan(&out.TodayDrivenKm)
 
 	return out, nil
 }

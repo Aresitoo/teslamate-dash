@@ -8,6 +8,8 @@ import ActivityFeed from './components/ActivityFeed'
 import SelectionBar from './components/SelectionBar'
 import MapView, { type MapHandle } from './components/MapView'
 import DetailPanel from './components/DetailPanel'
+import BmsDetailPane, { toLocalInput } from './components/BmsDetailPane'
+import { BmsCalibrationResponse, BmsConfig } from './api'
 import TripSummary from './components/TripSummary'
 
 const FEED_LIMIT = 200
@@ -73,6 +75,96 @@ export default function App() {
     }, 2800)
   }
   const [selected, setSelected] = useState<string[]>([])
+  const [bmsActive, setBmsActive] = useState(false)
+  const [bmsPaneTab, setBmsPaneTab] = useState<'forecast' | 'manual' | 'settings' | null>(null)
+  const [bmsData, setBmsData] = useState<BmsCalibrationResponse | null>(null)
+  const [bmsLoading, setBmsLoading] = useState(false)
+  const [bmsErr, setBmsErr] = useState<string | null>(null)
+  const [bmsTripInput, setBmsTripInput] = useState('')
+  const [bmsSentrySim, setBmsSentrySim] = useState<'auto' | 'on' | 'off'>('auto')
+  const [bmsDrivingSim, setBmsDrivingSim] = useState<'auto' | 'parked'>('auto')
+  const [bmsBusy, setBmsBusy] = useState(false)
+  const [bmsToast, setBmsToast] = useState<string | null>(null)
+
+  const flashBms = (msg: string) => {
+    setBmsToast(msg)
+    window.setTimeout(() => setBmsToast(null), 3500)
+  }
+
+  const loadBms = async (trip?: string, sentry = bmsSentrySim, driving = bmsDrivingSim) => {
+    setBmsLoading(true)
+    setBmsErr(null)
+    try {
+      const res = await api.calibration(carId, trip, sentry, driving)
+      setBmsData(res)
+      if (trip === undefined) {
+        setBmsTripInput(res.config.trip_target_iso ? toLocalInput(res.config.trip_target_iso) : '')
+      }
+    } catch (e) {
+      setBmsErr(e instanceof Error ? e.message : 'Failed loading BMS coach')
+    } finally {
+      setBmsLoading(false)
+    }
+  }
+
+  useEffect(() => {
+    if (bmsActive && !bmsData) {
+      void loadBms()
+    }
+    if (!bmsActive && bmsPaneTab) {
+      setBmsPaneTab(null)
+    }
+    if (!bmsActive) return
+    const timer = window.setInterval(() => {
+      void loadBms(bmsTripInput, bmsSentrySim, bmsDrivingSim)
+    }, 30000)
+    return () => window.clearInterval(timer)
+  }, [bmsActive, carId, bmsTripInput, bmsSentrySim, bmsDrivingSim])
+
+  const handleSaveBmsConfig = async (cfg: BmsConfig) => {
+    setBmsBusy(true)
+    try {
+      await api.saveBmsConfig({ ...cfg, trip_target_iso: bmsTripInput })
+      await loadBms(bmsTripInput)
+      flashBms('Settings saved')
+    } catch (e) {
+      flashBms(e instanceof Error ? e.message : 'Save failed')
+    } finally {
+      setBmsBusy(false)
+    }
+  }
+
+  const handleDispatchBmsSchedule = async (
+    action: 'accept' | 'manual' | 'pause' | 'resume' | 'cancel' | 'restore',
+    manualTimes?: { solar: string; boost: string; end: string },
+  ) => {
+    if (!bmsData) return
+    setBmsBusy(true)
+    try {
+      const payload =
+        action === 'manual' && manualTimes
+          ? {
+              action,
+              solar_start_iso: manualTimes.solar ? new Date(manualTimes.solar).toISOString() : bmsData.proposal.solar_start_iso,
+              boost_start_iso: manualTimes.boost ? new Date(manualTimes.boost).toISOString() : bmsData.proposal.boost_start_iso,
+              target_end_iso: manualTimes.end ? new Date(manualTimes.end).toISOString() : bmsData.proposal.target_end_iso,
+            }
+          : {
+              action,
+              solar_start_iso: bmsData.proposal.solar_start_iso,
+              boost_start_iso: bmsData.proposal.boost_start_iso,
+              target_end_iso: bmsData.proposal.target_end_iso,
+            }
+      const sched = await api.dispatchBmsSchedule(payload)
+      setBmsData({ ...bmsData, schedule: sched })
+      flashBms(sched.last_webhook_ok ? `Schedule ${action} sent to HA` : `Saved (${sched.last_webhook_err || 'HA webhook offline'})`)
+    } catch (e) {
+      flashBms(e instanceof Error ? e.message : 'Action failed')
+    } finally {
+      setBmsBusy(false)
+    }
+  }
+
   const [detailId, setDetailId] = useState<string | null>(null)
   const [showTrip, setShowTrip] = useState(false)
   // Shift-click range-select: the last plainly-clicked row is the anchor.
@@ -314,7 +406,26 @@ export default function App() {
             label={rangeLabel(range, applied.from, applied.to, activities)}
             activities={activities}
             onSelectActivity={handleSelectActivity}
+            carId={carId}
+            onBmsActiveChange={setBmsActive}
+            bmsState={{
+              data: bmsData,
+              loading: bmsLoading,
+              err: bmsErr,
+              tripInput: bmsTripInput,
+              busy: bmsBusy,
+              toast: bmsToast,
+              onTripInputChange: setBmsTripInput,
+              onRecalc: (trip) => void loadBms(trip),
+              onOpenPane: (tab) => {
+                setDetailId(null)
+                setShowTrip(false)
+                setBmsPaneTab(tab)
+              },
+              onDispatchSchedule: (action) => void handleDispatchBmsSchedule(action),
+            }}
           />
+          {!bmsActive && (
           <ActivityFeed
             activities={filtered}
             selected={selSet}
@@ -333,6 +444,8 @@ export default function App() {
             historyLoading={historyLoading}
             error={error}
           />
+          )}
+          {!bmsActive && (
           <SelectionBar
             hasSel={hasSel}
             summary={selSummary}
@@ -345,6 +458,7 @@ export default function App() {
               setDetailId(null)
             }}
           />
+          )}
         </aside>
 
         <MapView
@@ -362,6 +476,23 @@ export default function App() {
           panelOpen={panelOpen}
           onOpenDetail={openDetail}
         >
+          {bmsPaneTab != null && bmsData != null && detailId == null && (
+            <BmsDetailPane
+              data={bmsData}
+              initialTab={bmsPaneTab}
+              busy={bmsBusy}
+              sentrySim={bmsSentrySim}
+              drivingSim={bmsDrivingSim}
+              onChangeSim={(s, d) => {
+                setBmsSentrySim(s)
+                setBmsDrivingSim(d)
+                void loadBms(bmsTripInput, s, d)
+              }}
+              onClose={() => setBmsPaneTab(null)}
+              onSaveConfig={handleSaveBmsConfig}
+              onDispatchSchedule={handleDispatchBmsSchedule}
+            />
+          )}
           {detailId != null && (
             <DetailPanel
               key={detailId}
@@ -386,9 +517,6 @@ export default function App() {
         </MapView>
       </div>
 
-      <footer style={{ flex: '0 0 auto', height: 34, display: 'flex', alignItems: 'center', padding: '0 20px', background: 'var(--panel)', borderTop: '1px solid var(--border)', fontSize: 11, color: 'var(--faint)' }}>
-        {loc('footer')}
-      </footer>
     </div>
   )
 }

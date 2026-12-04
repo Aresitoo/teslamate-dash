@@ -336,7 +336,6 @@ func (s *demoStore) Detail(ctx context.Context, id string) (*Detail, error) {
 
 func round1(f float64) float64 { return math.Round(f*10) / 10 }
 
-
 func (d *demoStore) Standby(ctx context.Context, r Range) (StandbyDrain, error) {
 	return StandbyDrain{
 		ParkedHours:     630.0,
@@ -351,8 +350,25 @@ func (d *demoStore) Standby(ctx context.Context, r Range) (StandbyDrain, error) 
 		AvgWatts:        14.6,
 		SessionsCount:   35,
 
-		HomeRateEur:     0.022,
+		HomeRateEur: 0.022,
 
-		AwayRateEur:     0.177,
+		AwayRateEur: 0.177,
+	}, nil
+}
+
+func (d *demoStore) BmsFacts(ctx context.Context, carID int, deepTarget int) (BmsDbFacts, error) {
+	t := time.Now().Add(-32 * 24 * time.Hour)
+	t100 := time.Now().Add(-14 * 24 * time.Hour)
+	return BmsDbFacts{
+		CurrentSoC:      58,
+		CurrentSoCAt:    time.Now(),
+		PackCapacityKwh: 60.0,
+		Last100At:       &t100,
+		LastDeepAt:      &t,
+		AvgWhPerKm:      170.0,
+		AvgAcEffPct:     88.0,
+		CarState:        "asleep",
+		TodayDrivenKm:   12.4,
+		WeekdayAvgKm:    [7]float64{35, 22, 20, 25, 22, 30, 40},
 	}, nil
 }

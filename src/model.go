@@ -56,6 +56,7 @@ type Store interface {
 	// (no ?sel= in the URL). Empty outside demo mode.
 	Featured() []string
 	Standby(ctx context.Context, r Range) (StandbyDrain, error)
+	BmsFacts(ctx context.Context, carID int, deepTarget int) (BmsDbFacts, error)
 }
 
 type Car struct {
@@ -95,19 +96,19 @@ type Sparklines struct {
 // with its point. Coords entries are [lng, lat, speed_kmh]. Numeric fields
 // stay metric; the frontend converts for display.
 type Activity struct {
-	ID       string      `json:"id"`
-	Kind     string      `json:"kind"`               // "drive" | "charge"
-	Category string      `json:"category,omitempty"` // "supercharger" | "home" | "destination"
-	Title    string      `json:"title"`
-	Sub      string      `json:"sub"`
-	Right    string      `json:"right"`
-	Date     time.Time   `json:"date"`
-	Km       float64     `json:"km,omitempty"`
-	Coords   [][]float64 `json:"coords,omitempty"`
-	Pt       []float64   `json:"pt,omitempty"`
-	DurMin   int         `json:"durMin"`
-	SocStart int         `json:"socStart"`
-	SocEnd   int         `json:"socEnd"`
+	ID          string      `json:"id"`
+	Kind        string      `json:"kind"`               // "drive" | "charge"
+	Category    string      `json:"category,omitempty"` // "supercharger" | "home" | "destination"
+	Title       string      `json:"title"`
+	Sub         string      `json:"sub"`
+	Right       string      `json:"right"`
+	Date        time.Time   `json:"date"`
+	Km          float64     `json:"km,omitempty"`
+	Coords      [][]float64 `json:"coords,omitempty"`
+	Pt          []float64   `json:"pt,omitempty"`
+	DurMin      int         `json:"durMin"`
+	SocStart    int         `json:"socStart"`
+	SocEnd      int         `json:"socEnd"`
 	KWh         float64     `json:"kWh"`
 	AvgKmh      float64     `json:"avgKmh,omitempty"`      // drives
 	MaxKmh      float64     `json:"maxKmh,omitempty"`      // drives
@@ -126,12 +127,12 @@ type Detail struct {
 	// drives: speed + state of charge over the trip
 	Series []SeriesPoint `json:"series,omitempty"`
 	// charges: the charging curve and its aggregates
-	Curve        []CurvePoint `json:"curve,omitempty"`
-	AvgKw        float64      `json:"avgKw,omitempty"`
-	MinKw        float64      `json:"minKw,omitempty"`
-	RangeAddedKm float64      `json:"rangeAddedKm,omitempty"`
-	RatePerKwh   *float64     `json:"ratePerKwh,omitempty"` // charges: cost / kWh
-	EnergyUsed   *float64     `json:"energyUsed,omitempty"` // charges: grid energy used in kWh
+	Curve          []CurvePoint `json:"curve,omitempty"`
+	AvgKw          float64      `json:"avgKw,omitempty"`
+	MinKw          float64      `json:"minKw,omitempty"`
+	RangeAddedKm   float64      `json:"rangeAddedKm,omitempty"`
+	RatePerKwh     *float64     `json:"ratePerKwh,omitempty"` // charges: cost / kWh
+	EnergyUsed     *float64     `json:"energyUsed,omitempty"` // charges: grid energy used in kWh
 	ChargerEff     *float64     `json:"chargerEff,omitempty"` // charges: added / used efficiency percentage
 	ChargerVoltage *int         `json:"chargerVoltage,omitempty"`
 	ChargerCurrent *int         `json:"chargerCurrent,omitempty"`

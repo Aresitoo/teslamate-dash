@@ -133,7 +133,115 @@ export type ActivityDetail = Activity & {
   batteryHeater?: boolean
 }
 
+
+export interface BmsConfig {
+  icp_limit_kw: number
+  house_base_watts: number
+  fv_min_base_watts: number
+  cadence_days: number
+  deep_soc_target: number
+  max_idle_hours_at_100: number
+  ac_efficiency_pct: number
+  use_custom_prices: boolean
+  price_p1: number
+  price_p2: number
+  price_p3: number
+  trip_target_iso: string
+}
+
+export interface BmsDayProjection {
+  date: string
+  day_name: string
+  projected_drive_km: number
+  projected_end_soc: number
+  planned_end_soc: number
+  solcast_kwh: number
+  condition?: string
+  actual_kwh?: number
+  is_weekend: boolean
+  recommended: boolean
+}
+
+export interface BmsProposal {
+  title: string
+  recommended_date: string
+  solar_start_iso: string
+  boost_start_iso: string
+  target_end_iso: string
+  start_soc_estimate: number
+  drain_kwh_needed: number
+  drain_km_needed: number
+  drain_climate_hours: number
+  wall_kwh_needed: number
+  est_solar_kwh: number
+  est_grid_kwh: number
+  est_cost_eur: number
+  est_duration_hours: number
+  idle_hours_at_100: number
+  idle_warning?: string
+  advice_lines: string[]
+}
+
+export interface BmsScheduleState {
+  status: 'idle' | 'scheduled' | 'paused' | 'cancelled'
+  mode: string
+  solar_start_iso: string
+  boost_start_iso: string
+  target_end_iso: string
+  paused: boolean
+  updated_at: string
+  last_webhook_ok: boolean
+  last_webhook_err?: string
+}
+
+export interface BmsCalibrationResponse {
+  status: 'optimal' | 'due_soon' | 'due'
+  days_since_deep: number | null
+  days_since_100: number | null
+  current_soc: number
+  pack_capacity_kwh: number
+  avg_wh_per_km: number
+  effective_grid_kw: number
+  config: BmsConfig
+  solar_updated_at: string
+  v2c: {
+    profile: string
+    paused: boolean
+    connected: boolean
+    charging: boolean
+    max_intensity_a: number
+    car_charge_limit: number
+    sentry_mode?: boolean
+  }
+  tariff: {
+    current_price: number
+    current_period: string
+    p1_peak: number
+    p2_flat: number
+    p3_valley: number
+  }
+  car_state?: string
+  today_driven_km?: number
+  sentry_active?: boolean
+  driving_mode?: string
+  avg_daily_km?: number
+  coast_summary?: string
+  days: BmsDayProjection[]
+  proposal: BmsProposal
+  schedule: BmsScheduleState
+}
+
 export type Window = { from?: string; to?: string }
+
+async function post<T>(url: string, body: unknown): Promise<T> {
+  const res = await fetch(url, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(body),
+  })
+  if (!res.ok) throw new Error(`${url}: ${res.status}`)
+  return res.json()
+}
 
 async function get<T>(url: string): Promise<T> {
   const res = await fetch(url)
@@ -160,4 +268,20 @@ export const api = {
   detail: (id: string) => get<ActivityDetail>(`/api/activities/${encodeURIComponent(id)}`),
   economics: () => get<EconomicsData>('/api/economics'),
   standby: (carId: number | null, win: Window) => get<StandbyDrain>(`/api/standby${query(carId, win)}`),
+  calibration: (carId: number | null, tripTarget?: string, sentry?: string, driving?: string) => {
+    const p = new URLSearchParams()
+    if (carId != null) p.set('car_id', String(carId))
+    if (tripTarget) p.set('trip_target', tripTarget)
+    if (sentry && sentry !== 'auto') p.set('sentry', sentry)
+    if (driving && driving !== 'auto') p.set('driving', driving)
+    const qs = p.toString()
+    return get<BmsCalibrationResponse>(`/api/calibration${qs ? `?${qs}` : ''}`)
+  },
+  saveBmsConfig: (cfg: BmsConfig) => post<BmsConfig>('/api/bms-config', cfg),
+  dispatchBmsSchedule: (payload: {
+    action: string
+    solar_start_iso: string
+    boost_start_iso: string
+    target_end_iso: string
+  }) => post<BmsScheduleState>('/api/bms-schedule', payload),
 }
