@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { BmsCalibrationResponse, BmsConfig, BmsScheduleState } from '../api'
+import { api, BmsCalibrationResponse, BmsConfig, BmsDebriefResponse, BmsLiveResponse, BmsScheduleState } from '../api'
 
 export function SolcastWeatherIcon({ kwh, condition, size = 20 }: { kwh: number; condition?: string; size?: number }) {
   const c = (condition || '').toLowerCase()
@@ -284,14 +284,14 @@ export function toLocalInput(iso: string): string {
 
 export default function BmsDetailPane({
   data,
-  initialTab = 'forecast',
+  initialTab = 'session',
   busy,
   onClose,
   onSaveConfig,
   onDispatchSchedule,
 }: {
   data: BmsCalibrationResponse
-  initialTab?: 'forecast' | 'manual' | 'settings'
+  initialTab?: 'session' | 'forecast' | 'manual' | 'settings'
   busy: boolean
   sentrySim?: 'auto' | 'on' | 'off'
   drivingSim?: 'auto' | 'parked'
@@ -303,11 +303,13 @@ export default function BmsDetailPane({
     manualTimes?: { solar: string; boost: string; end: string }
   ) => Promise<void>
 }) {
-  const [tab, setTab] = useState<'forecast' | 'manual' | 'settings'>(initialTab)
+  const [tab, setTab] = useState<'session' | 'forecast' | 'manual' | 'settings'>(initialTab)
   const [cfgDraft, setCfgDraft] = useState<BmsConfig>(data.config)
   const [manualSolar, setManualSolar] = useState(toLocalInput(data.proposal.solar_start_iso))
   const [manualBoost, setManualBoost] = useState(toLocalInput(data.proposal.boost_start_iso))
   const [manualEnd, setManualEnd] = useState(toLocalInput(data.proposal.target_end_iso))
+  const [live, setLive] = useState<BmsLiveResponse | null>(null)
+  const [debrief, setDebrief] = useState<BmsDebriefResponse | null>(null)
 
   useEffect(() => {
     setTab(initialTab)
@@ -319,6 +321,31 @@ export default function BmsDetailPane({
     setManualBoost(toLocalInput(data.proposal.boost_start_iso))
     setManualEnd(toLocalInput(data.proposal.target_end_iso))
   }, [data])
+
+  useEffect(() => {
+    let alive = true
+    const loadSessionData = async () => {
+      try {
+        const [lv, db] = await Promise.all([api.bmsLive(1), api.bmsDebrief()])
+        if (!alive) return
+        setLive(lv)
+        setDebrief(db)
+      } catch {
+        // Ignore transient network errors on background poll
+      }
+    }
+    void loadSessionData()
+    const isActive = Boolean(data.v2c?.charging || live?.active)
+    const timer = window.setInterval(() => {
+      if (isActive) {
+        void api.bmsLive(1).then((lv) => alive && setLive(lv)).catch(() => {})
+      }
+    }, 10000)
+    return () => {
+      alive = false
+      window.clearInterval(timer)
+    }
+  }, [data.v2c?.charging, live?.active])
 
   const inputStyle: React.CSSProperties = {
     width: '100%',
@@ -394,30 +421,233 @@ export default function BmsDetailPane({
 
       {/* Sub-tabs */}
       <div style={{ display: 'flex', gap: 4, padding: '10px 16px 0' }}>
-        {(['forecast', 'manual', 'settings'] as const).map((t) => (
+        {(['session', 'forecast', 'manual', 'settings'] as const).map((t) => (
           <button
             key={t}
             onClick={() => setTab(t)}
             style={{
               flex: 1,
-              padding: '7px 10px',
-              fontSize: 11.5,
+              padding: '7px 6px',
+              fontSize: 11,
               fontWeight: tab === t ? 700 : 500,
               borderRadius: 8,
               border: tab === t ? '1px solid var(--border-type-active)' : '1px solid var(--border)',
               background: tab === t ? 'var(--type-active)' : 'var(--card)',
               color: tab === t ? 'var(--type-active-text)' : 'var(--muted-2)',
               cursor: 'pointer',
-              textTransform: 'capitalize',
+              whiteSpace: 'nowrap',
             }}
           >
-            {t === 'forecast' ? 'Forecast & Cost' : t === 'manual' ? 'Manual Schedule' : 'Settings'}
+            {t === 'session' ? (live?.active ? '● Live' : 'Last Brief') : t === 'forecast' ? 'Forecast' : t === 'manual' ? 'Manual' : 'Settings'}
           </button>
         ))}
       </div>
 
       {/* Scrollable Body */}
       <div style={{ flex: 1, minHeight: 0, overflowY: 'auto', padding: 16, display: 'flex', flexDirection: 'column', gap: 12 }}>
+        {tab === 'session' && (() => {
+          if (live?.active) {
+            const pts = live.points || []
+            const W = 388
+            const H = 160
+            const padL = 28
+            const padR = 30
+            const padT = 16
+            const padB = 22
+            const cw = W - padL - padR
+            const ch = H - padT - padB
+            const kwPts = pts
+              .map((p, i) => `${(padL + (pts.length > 1 ? (i / (pts.length - 1)) * cw : 0)).toFixed(1)},${(padT + (1 - Math.min(4.2, p.kw) / 4.2) * ch).toFixed(1)}`)
+              .join(' ')
+            const socPts = pts
+              .map((p, i) => `${(padL + (pts.length > 1 ? (i / (pts.length - 1)) * cw : 0)).toFixed(1)},${(padT + (1 - Math.min(100, p.soc) / 100) * ch).toFixed(1)}`)
+              .join(' ')
+            const etaStr = live.projected_end
+              ? new Date(live.projected_end).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
+              : '—'
+            return (
+              <>
+                <div style={{ padding: 14, borderRadius: 14, background: 'var(--card)', border: '1px solid #10b98155' }}>
+                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 10 }}>
+                    <span style={{ fontSize: 12.5, fontWeight: 700, color: '#34d399' }}>● LIVE SESSION ({live.phase})</span>
+                    <span style={{ fontSize: 11, color: 'var(--muted)' }}>ETA {etaStr}</span>
+                  </div>
+                  <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: 8, marginBottom: 10 }}>
+                    <div style={{ background: 'var(--card-2)', padding: 8, borderRadius: 8 }}>
+                      <div style={{ fontSize: 9.5, color: 'var(--muted)' }}>PROGRESS</div>
+                      <div style={{ fontSize: 13, fontWeight: 700, color: '#34d399' }}>{live.start_soc}% → {live.current_soc}%</div>
+                    </div>
+                    <div style={{ background: 'var(--card-2)', padding: 8, borderRadius: 8 }}>
+                      <div style={{ fontSize: 9.5, color: 'var(--muted)' }}>POWER / AMPS</div>
+                      <div style={{ fontSize: 13, fontWeight: 700, color: '#38bdf8' }}>{live.power_kw.toFixed(2)} kW · {live.current_a}A</div>
+                    </div>
+                    <div style={{ background: 'var(--card-2)', padding: 8, borderRadius: 8 }}>
+                      <div style={{ fontSize: 9.5, color: 'var(--muted)' }}>ADDED / COST</div>
+                      <div style={{ fontSize: 13, fontWeight: 700, color: '#fbbf24' }}>+{live.added_kwh.toFixed(1)} kWh · {live.est_cost_so_far.toFixed(2)}€</div>
+                    </div>
+                  </div>
+                  <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 10.5, color: 'var(--muted-2)', marginBottom: 8 }}>
+                    <span>Shelly Grid: <strong>{Math.round(live.grid_w)} W</strong></span>
+                    <span>Solar PV: <strong style={{ color: '#fbbf24' }}>{Math.round(live.pv_w)} W</strong></span>
+                    <span>Remaining: <strong>{live.remaining_kwh} kWh</strong></span>
+                  </div>
+                  {pts.length >= 2 && (
+                    <svg width="100%" viewBox={`0 0 ${W} ${H}`} style={{ display: 'block' }}>
+                      {[0, 0.5, 1].map((f, i) => (
+                        <line key={i} x1={padL} y1={padT + f * ch} x2={W - padR} y2={padT + f * ch} stroke="#334155" strokeDasharray="3 3" strokeOpacity={0.5} />
+                      ))}
+                      <polyline fill="none" stroke="#38bdf8" strokeWidth={2} points={kwPts} />
+                      <polyline fill="none" stroke="#34d399" strokeWidth={2.5} points={socPts} />
+                    </svg>
+                  )}
+                </div>
+              </>
+            )
+          }
+
+          const latest = debrief?.latest
+          if (!latest) {
+            return (
+              <div style={{ padding: 16, borderRadius: 12, background: 'var(--card)', border: '1px solid var(--border)', fontSize: 12, color: 'var(--muted-2)', lineHeight: 1.5 }}>
+                No completed 100% calibration debrief recorded yet.
+                <button
+                  onClick={() => setTab('forecast')}
+                  style={{ display: 'block', marginTop: 10, padding: '8px 12px', fontSize: 11.5, fontWeight: 700, borderRadius: 8, border: 'none', background: '#3b82f6', color: '#fff', cursor: 'pointer' }}
+                >
+                  Open Forecast &amp; Cost →
+                </button>
+              </div>
+            )
+          }
+
+          const hd = latest.health_delta
+          const good = latest.verdict === 'Good Calibration'
+          const signKm = hd.delta_km >= 0 ? '+' : ''
+          const signPct = hd.delta_health_pct >= 0 ? '+' : ''
+          const signKwh = hd.delta_kwh >= 0 ? '+' : ''
+          const durH = Math.floor(latest.duration_min / 60)
+          const durM = latest.duration_min % 60
+          const pts = latest.points || []
+          const W = 388
+          const H = 165
+          const padL = 32
+          const padR = 32
+          const padT = 16
+          const padB = 22
+          const cw = W - padL - padR
+          const ch = H - padT - padB
+          const kwPts = pts
+            .map((p, i) => `${(padL + (pts.length > 1 ? (i / (pts.length - 1)) * cw : 0)).toFixed(1)},${(padT + (1 - Math.min(4.2, p.kw) / 4.2) * ch).toFixed(1)}`)
+            .join(' ')
+          const pvPts = pts
+            .map((p, i) => `${(padL + (pts.length > 1 ? (i / (pts.length - 1)) * cw : 0)).toFixed(1)},${(padT + (1 - Math.min(4.2, p.pv_kw ?? 0) / 4.2) * ch).toFixed(1)}`)
+            .join(' ')
+          const socPts = pts
+            .map((p, i) => `${(padL + (pts.length > 1 ? (i / (pts.length - 1)) * cw : 0)).toFixed(1)},${(padT + (1 - Math.min(100, p.soc) / 100) * ch).toFixed(1)}`)
+            .join(' ')
+
+          return (
+            <>
+              <div style={{ padding: 14, borderRadius: 14, background: 'var(--card)', border: '1px solid var(--border)' }}>
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 6 }}>
+                  <span style={{ fontSize: 12.5, fontWeight: 700, color: 'var(--text-strong)' }}>{latest.type}</span>
+                  <span
+                    style={{
+                      fontSize: 10,
+                      fontWeight: 700,
+                      padding: '2px 8px',
+                      borderRadius: 99,
+                      background: good ? '#10b98122' : '#f59e0b22',
+                      color: good ? '#34d399' : '#fbbf24',
+                      border: `1px solid ${good ? '#10b98155' : '#f59e0b55'}`,
+                    }}
+                  >
+                    {good ? 'CALIBRATION GOOD' : 'PARTIAL RUN'}
+                  </span>
+                </div>
+                <div style={{ fontSize: 10.5, color: 'var(--muted)', marginBottom: 10 }}>
+                  {latest.start_soc}% → {latest.end_soc}% · Finished {latest.date_label}
+                </div>
+
+                {latest.summary_text && (
+                  <div style={{ fontSize: 11, color: '#a7f3d0', background: '#10b98114', border: '1px solid #10b98133', borderRadius: 8, padding: '7px 10px', marginBottom: 10, lineHeight: 1.45 }}>
+                    {latest.summary_text}
+                  </div>
+                )}
+
+                <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, 1fr)', gap: 8, marginBottom: 10 }}>
+                  <div style={{ background: 'var(--card-2)', padding: 8, borderRadius: 8 }}>
+                    <div style={{ fontSize: 9.5, color: 'var(--muted)' }}>BATTERY HEALTH</div>
+                    <div style={{ fontSize: 14, fontWeight: 700, color: hd.delta_health_pct >= 0 ? '#34d399' : '#f87171' }}>
+                      {hd.new_health_pct.toFixed(1)}% ({signPct}{hd.delta_health_pct.toFixed(1)}%)
+                    </div>
+                    <div style={{ fontSize: 10, color: 'var(--muted-2)' }}>
+                      {hd.before_health_pct != null ? `${hd.before_health_pct.toFixed(1)}% before` : 'from before'} · -{(hd.loss_from_new_pct ?? Math.max(0, 100 - hd.new_health_pct)).toFixed(1)}% vs new
+                    </div>
+                  </div>
+                  <div style={{ background: 'var(--card-2)', padding: 8, borderRadius: 8 }}>
+                    <div style={{ fontSize: 9.5, color: 'var(--muted)' }}>FULL RANGE &amp; PACK</div>
+                    <div style={{ fontSize: 14, fontWeight: 700, color: '#38bdf8' }}>{hd.new_rated_km.toFixed(1)} km</div>
+                    <div style={{ fontSize: 10, color: 'var(--muted-2)' }}>
+                      {signKm}{hd.delta_km.toFixed(1)} km · {hd.usable_kwh.toFixed(1)} kWh ({signKwh}{hd.delta_kwh.toFixed(1)})
+                    </div>
+                  </div>
+                  <div style={{ background: 'var(--card-2)', padding: 8, borderRadius: 8 }}>
+                    <div style={{ fontSize: 9.5, color: 'var(--muted)' }}>CHARGE TIME</div>
+                    <div style={{ fontSize: 13, fontWeight: 700, color: 'var(--text-strong)' }}>{durH}h {String(durM).padStart(2, '0')}m</div>
+                    <div style={{ fontSize: 10, color: 'var(--muted-2)' }}>{Math.round(latest.balancing_min)} min balancing · {latest.pause_count} pauses</div>
+                  </div>
+                  <div style={{ background: 'var(--card-2)', padding: 8, borderRadius: 8 }}>
+                    <div style={{ fontSize: 9.5, color: 'var(--muted)' }}>ENERGY &amp; COST</div>
+                    <div style={{ fontSize: 13, fontWeight: 700, color: '#fbbf24' }}>{latest.cost_eur.toFixed(2)} €</div>
+                    <div style={{ fontSize: 10, color: 'var(--muted-2)' }}>+{latest.added_kwh.toFixed(1)} kWh ({latest.solar_kwh.toFixed(1)} sol / {latest.grid_kwh.toFixed(1)} grid)</div>
+                  </div>
+                </div>
+
+                {pts.length >= 2 && (
+                  <>
+                    <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 9.5, color: 'var(--muted)', marginBottom: 4 }}>
+                      <span>ACTUAL SESSION CURVE</span>
+                      <span>
+                        <span style={{ color: '#38bdf8' }}>━ kW</span> · <span style={{ color: '#fbbf24' }}>━ Solar</span> · <span style={{ color: '#34d399' }}>━ SoC%</span>
+                      </span>
+                    </div>
+                    <svg width="100%" viewBox={`0 0 ${W} ${H}`} style={{ display: 'block' }}>
+                      {[0, 0.25, 0.5, 0.75, 1].map((f, i) => (
+                        <g key={i}>
+                          <line x1={padL} y1={padT + f * ch} x2={W - padR} y2={padT + f * ch} stroke="#334155" strokeDasharray="3 3" strokeOpacity={0.45} />
+                          <text x={padL - 4} y={padT + f * ch + 3} textAnchor="end" fontSize={8} fill="#64748b">{((1 - f) * 4).toFixed(0)}kW</text>
+                          <text x={W - padR + 4} y={padT + f * ch + 3} textAnchor="start" fontSize={8} fill="#34d399">{Math.round((1 - f) * 100)}%</text>
+                        </g>
+                      ))}
+                      <polyline fill="none" stroke="#38bdf8" strokeWidth={1.8} points={kwPts} />
+                      <polyline fill="none" stroke="#fbbf24" strokeWidth={1.4} points={pvPts} />
+                      <polyline fill="none" stroke="#34d399" strokeWidth={2.2} points={socPts} />
+                      <text x={padL} y={H - 5} fontSize={8.5} fill="#64748b">{pts[0].label}</text>
+                      <text x={W - padR} y={H - 5} textAnchor="end" fontSize={8.5} fill="#64748b">{pts[pts.length - 1].label}</text>
+                    </svg>
+                  </>
+                )}
+              </div>
+
+              {(debrief?.history?.length ?? 0) > 1 && (
+                <div style={{ padding: 12, borderRadius: 12, background: 'var(--card)', border: '1px solid var(--border)' }}>
+                  <div style={{ fontSize: 10.5, fontWeight: 700, color: 'var(--muted)', marginBottom: 8 }}>RECENT 100% CALIBRATIONS</div>
+                  <div style={{ display: 'flex', flexDirection: 'column', gap: 5, fontSize: 11 }}>
+                    {debrief!.history.slice(0, 5).map((h) => (
+                      <div key={h.last_process_id} style={{ display: 'flex', justifyContent: 'space-between', padding: '5px 8px', borderRadius: 7, background: 'var(--card-2)' }}>
+                        <span style={{ color: 'var(--text-strong)' }}>{h.date_label}</span>
+                        <span style={{ color: 'var(--muted-2)' }}>{h.start_soc}%→{h.end_soc}% (+{h.added_kwh.toFixed(1)} kWh)</span>
+                        <span style={{ color: '#34d399', fontWeight: 700 }}>{h.health_delta.new_rated_km.toFixed(1)} km</span>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              )}
+            </>
+          )
+        })()}
+
         {tab === 'forecast' && (() => {
           const W = 388
           const H = 178
@@ -606,8 +836,12 @@ export default function BmsDetailPane({
                 <input type="number" step="50" value={cfgDraft.fv_min_base_watts} onChange={(e) => setCfgDraft({ ...cfgDraft, fv_min_base_watts: parseFloat(e.target.value) || 1250 })} style={inputStyle} />
               </label>
               <label style={{ color: 'var(--muted)' }}>
-                Cadence (days)
-                <input type="number" step="1" value={cfgDraft.cadence_days} onChange={(e) => setCfgDraft({ ...cfgDraft, cadence_days: parseInt(e.target.value, 10) || 30 })} style={inputStyle} />
+                Routine 100% (days)
+                <input type="number" step="1" value={cfgDraft.routine_interval_days} onChange={(e) => setCfgDraft({ ...cfgDraft, routine_interval_days: parseInt(e.target.value, 10) || 30, cadence_days: parseInt(e.target.value, 10) || 30 })} style={inputStyle} />
+              </label>
+              <label style={{ color: 'var(--muted)' }}>
+                Deep &le;20% (days)
+                <input type="number" step="1" value={cfgDraft.deep_interval_days} onChange={(e) => setCfgDraft({ ...cfgDraft, deep_interval_days: parseInt(e.target.value, 10) || 90 })} style={inputStyle} />
               </label>
               <label style={{ color: 'var(--muted)' }}>
                 Deep Target (%)
@@ -619,9 +853,24 @@ export default function BmsDetailPane({
               </label>
               <label style={{ color: 'var(--muted)' }}>
                 AC Efficiency (%)
-                <input type="number" step="0.5" value={cfgDraft.ac_efficiency_pct} onChange={(e) => setCfgDraft({ ...cfgDraft, ac_efficiency_pct: parseFloat(e.target.value) || 88 })} style={inputStyle} />
+                <input type="number" step="0.5" value={cfgDraft.ac_efficiency_pct} onChange={(e) => setCfgDraft({ ...cfgDraft, ac_efficiency_pct: parseFloat(e.target.value) || 90 })} style={inputStyle} />
               </label>
             </div>
+            {data.learned && (
+              <div style={{ padding: 10, borderRadius: 10, background: 'var(--card-2)', border: '1px solid var(--border)', fontSize: 11, color: 'var(--muted-2)' }}>
+                <div style={{ fontWeight: 700, color: 'var(--text-strong)', marginBottom: 6 }}>Learned Profile (14d HA + TeslaMate)</div>
+                <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, 1fr)', gap: 6 }}>
+                  <div>00–07 Sleep Base: <strong>{data.learned.quiet_avg_kw.toFixed(2)} kW</strong> ({data.learned.quiet_headroom_kw.toFixed(2)} kW free)</div>
+                  <div>07–12 Morning Base: <strong>{data.learned.morning_avg_kw.toFixed(2)} kW</strong> ({data.learned.morning_headroom_kw.toFixed(2)} kW free)</div>
+                  <div>Eff (&le;8A / &ge;12A): <strong>{data.learned.low_amp_eff_pct}% / {data.learned.high_amp_eff_pct}%</strong></div>
+                  <div>LFP Balance Tail: <strong>{data.learned.balancing_mins} min</strong> ({data.learned.sample_count} runs)</div>
+                </div>
+                <label style={{ display: 'flex', alignItems: 'center', gap: 8, marginTop: 8, color: 'var(--text-strong)' }}>
+                  <input type="checkbox" checked={cfgDraft.use_learned_profile} onChange={(e) => setCfgDraft({ ...cfgDraft, use_learned_profile: e.target.checked })} />
+                  Use Learned Profile in Planner &amp; ETA
+                </label>
+              </div>
+            )}
             <label style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: 11.5, color: 'var(--muted-2)', marginTop: 4 }}>
               <input type="checkbox" checked={cfgDraft.use_custom_prices} onChange={(e) => setCfgDraft({ ...cfgDraft, use_custom_prices: e.target.checked })} />
               Override HA tariff prices (€/kWh)

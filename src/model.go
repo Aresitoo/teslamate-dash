@@ -57,6 +57,8 @@ type Store interface {
 	Featured() []string
 	Standby(ctx context.Context, r Range) (StandbyDrain, error)
 	BmsFacts(ctx context.Context, carID int, deepTarget int) (BmsDbFacts, error)
+	BmsLearnerStats(ctx context.Context, carID int) BmsLearnerDbStats
+	ActiveChargeSession(ctx context.Context, carID int) (ActiveBmsSession, error)
 }
 
 type Car struct {

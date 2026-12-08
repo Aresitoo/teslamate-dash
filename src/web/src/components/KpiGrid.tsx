@@ -27,7 +27,7 @@ type Props = {
     toast: string | null
     onTripInputChange: (val: string) => void
     onRecalc: (trip: string) => void
-    onOpenPane: (tab: 'forecast' | 'manual' | 'settings') => void
+    onOpenPane: (tab: 'session' | 'forecast' | 'manual' | 'settings') => void
     onDispatchSchedule: (action: 'accept' | 'manual' | 'pause' | 'resume' | 'cancel' | 'restore') => void
   }
 }

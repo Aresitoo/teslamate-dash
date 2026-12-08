@@ -76,7 +76,7 @@ export default function App() {
   }
   const [selected, setSelected] = useState<string[]>([])
   const [bmsActive, setBmsActive] = useState(false)
-  const [bmsPaneTab, setBmsPaneTab] = useState<'forecast' | 'manual' | 'settings' | null>(null)
+  const [bmsPaneTab, setBmsPaneTab] = useState<'session' | 'forecast' | 'manual' | 'settings' | null>(null)
   const [bmsData, setBmsData] = useState<BmsCalibrationResponse | null>(null)
   const [bmsLoading, setBmsLoading] = useState(false)
   const [bmsErr, setBmsErr] = useState<string | null>(null)
@@ -98,7 +98,13 @@ export default function App() {
       const res = await api.calibration(carId, trip, sentry, driving)
       setBmsData(res)
       if (trip === undefined) {
-        setBmsTripInput(res.config.trip_target_iso ? toLocalInput(res.config.trip_target_iso) : '')
+        if (res.config.trip_target_iso) {
+          setBmsTripInput(toLocalInput(res.config.trip_target_iso))
+        } else if ((res.schedule.status === 'scheduled' || res.schedule.status === 'paused') && res.schedule.target_end_iso) {
+          setBmsTripInput(toLocalInput(res.schedule.target_end_iso))
+        } else {
+          setBmsTripInput('')
+        }
       }
     } catch (e) {
       setBmsErr(e instanceof Error ? e.message : 'Failed loading BMS coach')
@@ -148,12 +154,14 @@ export default function App() {
               solar_start_iso: manualTimes.solar ? new Date(manualTimes.solar).toISOString() : bmsData.proposal.solar_start_iso,
               boost_start_iso: manualTimes.boost ? new Date(manualTimes.boost).toISOString() : bmsData.proposal.boost_start_iso,
               target_end_iso: manualTimes.end ? new Date(manualTimes.end).toISOString() : bmsData.proposal.target_end_iso,
+              estimated_cost_eur: bmsData.proposal.est_cost_eur,
             }
           : {
               action,
               solar_start_iso: bmsData.proposal.solar_start_iso,
               boost_start_iso: bmsData.proposal.boost_start_iso,
               target_end_iso: bmsData.proposal.target_end_iso,
+              estimated_cost_eur: bmsData.proposal.est_cost_eur,
             }
       const sched = await api.dispatchBmsSchedule(payload)
       setBmsData({ ...bmsData, schedule: sched })

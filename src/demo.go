@@ -372,3 +372,18 @@ func (d *demoStore) BmsFacts(ctx context.Context, carID int, deepTarget int) (Bm
 		WeekdayAvgKm:    [7]float64{35, 22, 20, 25, 22, 30, 40},
 	}, nil
 }
+
+func (d *demoStore) BmsLearnerStats(ctx context.Context, carID int) BmsLearnerDbStats {
+	return BmsLearnerDbStats{
+		LowAmpEffPct:  84.5,
+		HighAmpEffPct: 91.5,
+		OverallEffPct: 89.0,
+		BalancingMins: 18.0,
+		LatestRatedKm: 445.0,
+		SampleCount:   3,
+	}
+}
+
+func (d *demoStore) ActiveChargeSession(ctx context.Context, carID int) (ActiveBmsSession, error) {
+	return ActiveBmsSession{}, nil
+}

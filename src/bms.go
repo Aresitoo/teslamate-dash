@@ -26,18 +26,21 @@ type BmsDbFacts struct {
 }
 
 type BmsConfig struct {
-	IcpLimitKw        float64 `json:"icp_limit_kw"`
-	HouseBaseWatts    float64 `json:"house_base_watts"`
-	FvMinBaseWatts    float64 `json:"fv_min_base_watts"`
-	CadenceDays       int     `json:"cadence_days"`
-	DeepSocTarget     int     `json:"deep_soc_target"`
-	MaxIdleHoursAt100 float64 `json:"max_idle_hours_at_100"`
-	AcEfficiencyPct   float64 `json:"ac_efficiency_pct"`
-	UseCustomPrices   bool    `json:"use_custom_prices"`
-	PriceP1           float64 `json:"price_p1"`
-	PriceP2           float64 `json:"price_p2"`
-	PriceP3           float64 `json:"price_p3"`
-	TripTargetISO     string  `json:"trip_target_iso"`
+	IcpLimitKw          float64 `json:"icp_limit_kw"`
+	HouseBaseWatts      float64 `json:"house_base_watts"`
+	FvMinBaseWatts      float64 `json:"fv_min_base_watts"`
+	CadenceDays         int     `json:"cadence_days"`
+	RoutineIntervalDays int     `json:"routine_interval_days"`
+	DeepIntervalDays    int     `json:"deep_interval_days"`
+	DeepSocTarget       int     `json:"deep_soc_target"`
+	MaxIdleHoursAt100   float64 `json:"max_idle_hours_at_100"`
+	AcEfficiencyPct     float64 `json:"ac_efficiency_pct"`
+	UseLearnedProfile   bool    `json:"use_learned_profile"`
+	UseCustomPrices     bool    `json:"use_custom_prices"`
+	PriceP1             float64 `json:"price_p1"`
+	PriceP2             float64 `json:"price_p2"`
+	PriceP3             float64 `json:"price_p3"`
+	TripTargetISO       string  `json:"trip_target_iso"`
 }
 
 type SolarDayForecast struct {
@@ -70,12 +73,94 @@ type SolarV2C struct {
 	SentryMode     bool   `json:"sentry_mode"`
 }
 
+type SolarLive struct {
+	GridW     float64 `json:"grid_w"`
+	PvW       float64 `json:"pv_w"`
+	HomeBaseW float64 `json:"home_base_w"`
+}
+
 type SolarData struct {
 	UpdatedAt string             `json:"updated_at"`
 	Source    string             `json:"source"`
 	Forecasts []SolarDayForecast `json:"forecasts"`
 	Tariff    SolarTariff        `json:"tariff"`
 	V2C       SolarV2C           `json:"v2c"`
+	Live      SolarLive          `json:"live"`
+}
+
+type BmsLearnerFile struct {
+	UpdatedAt    string    `json:"updated_at"`
+	SampleHours  int       `json:"sample_hours"`
+	HourlyBaseKw []float64 `json:"hourly_base_kw"`
+	QuietAvgKw   float64   `json:"quiet_avg_kw"`
+	MorningAvgKw float64   `json:"morning_avg_kw"`
+}
+
+type BmsLearnerDbStats struct {
+	LowAmpEffPct  float64 `json:"low_amp_eff_pct"`
+	HighAmpEffPct float64 `json:"high_amp_eff_pct"`
+	OverallEffPct float64 `json:"overall_eff_pct"`
+	BalancingMins float64 `json:"balancing_mins"`
+	LatestRatedKm float64 `json:"latest_rated_km"`
+	SampleCount   int     `json:"sample_count"`
+}
+
+type LearnedProfile struct {
+	UpdatedAt         string    `json:"updated_at"`
+	SampleHours       int       `json:"sample_hours"`
+	HourlyBaseKw      []float64 `json:"hourly_base_kw"`
+	QuietAvgKw        float64   `json:"quiet_avg_kw"`
+	MorningAvgKw      float64   `json:"morning_avg_kw"`
+	QuietHeadroomKw   float64   `json:"quiet_headroom_kw"`
+	MorningHeadroomKw float64   `json:"morning_headroom_kw"`
+	LowAmpEffPct      float64   `json:"low_amp_eff_pct"`
+	HighAmpEffPct     float64   `json:"high_amp_eff_pct"`
+	OverallEffPct     float64   `json:"overall_eff_pct"`
+	BalancingMins     float64   `json:"balancing_mins"`
+	LatestRatedKm     float64   `json:"latest_rated_km"`
+	SampleCount       int       `json:"sample_count"`
+}
+
+type BmsChargePoint struct {
+	Ts    string  `json:"ts"`
+	Label string  `json:"label"`
+	SoC   int     `json:"soc"`
+	Kw    float64 `json:"kw"`
+	Amps  int     `json:"amps"`
+}
+
+type ActiveBmsSession struct {
+	Active     bool             `json:"active"`
+	StartAt    string           `json:"start_at"`
+	StartSoC   int              `json:"start_soc"`
+	CurrentSoC int              `json:"current_soc"`
+	ElapsedMin float64          `json:"elapsed_min"`
+	AddedKwh   float64          `json:"added_kwh"`
+	PowerKw    float64          `json:"power_kw"`
+	CurrentA   int              `json:"current_a"`
+	VoltageV   int              `json:"voltage_v"`
+	Points     []BmsChargePoint `json:"points"`
+}
+
+type BmsLiveResponse struct {
+	Active         bool             `json:"active"`
+	StartAt        string           `json:"start_at,omitempty"`
+	StartSoC       int              `json:"start_soc"`
+	CurrentSoC     int              `json:"current_soc"`
+	ElapsedMin     float64          `json:"elapsed_min"`
+	AddedKwh       float64          `json:"added_kwh"`
+	RemainingKwh   float64          `json:"remaining_kwh"`
+	PowerKw        float64          `json:"power_kw"`
+	CurrentA       int              `json:"current_a"`
+	VoltageV       int              `json:"voltage_v"`
+	GridW          float64          `json:"grid_w"`
+	PvW            float64          `json:"pv_w"`
+	HomeBaseW      float64          `json:"home_base_w"`
+	Phase          string           `json:"phase"`
+	ProjectedEnd   string           `json:"projected_end,omitempty"`
+	ScheduleTarget string           `json:"schedule_target,omitempty"`
+	EstCostSoFar   float64          `json:"est_cost_so_far"`
+	Points         []BmsChargePoint `json:"points"`
 }
 
 type BmsDayProjection struct {
@@ -112,54 +197,62 @@ type BmsProposal struct {
 }
 
 type BmsScheduleState struct {
-	Status         string `json:"status"` // "idle" | "scheduled" | "paused" | "cancelled"
-	Mode           string `json:"mode"`   // "accept" | "manual"
-	SolarStartISO  string `json:"solar_start_iso"`
-	BoostStartISO  string `json:"boost_start_iso"`
-	TargetEndISO   string `json:"target_end_iso"`
-	Paused         bool   `json:"paused"`
-	UpdatedAt      string `json:"updated_at"`
-	LastWebhookOK  bool   `json:"last_webhook_ok"`
-	LastWebhookErr string `json:"last_webhook_err,omitempty"`
+	Status           string   `json:"status"` // "idle" | "scheduled" | "paused" | "cancelled"
+	Mode             string   `json:"mode"`   // "accept" | "manual"
+	SolarStartISO    string   `json:"solar_start_iso"`
+	BoostStartISO    string   `json:"boost_start_iso"`
+	TargetEndISO     string   `json:"target_end_iso"`
+	EstimatedCostEur *float64 `json:"estimated_cost_eur,omitempty"`
+	Paused           bool     `json:"paused"`
+	UpdatedAt        string   `json:"updated_at"`
+	LastWebhookOK    bool     `json:"last_webhook_ok"`
+	LastWebhookErr   string   `json:"last_webhook_err,omitempty"`
 }
 
 type BmsCalibrationResponse struct {
-	Status          string             `json:"status"` // "optimal" | "due_soon" | "due"
-	DaysSinceDeep   *int               `json:"days_since_deep"`
-	DaysSince100    *int               `json:"days_since_100"`
-	CurrentSoC      int                `json:"current_soc"`
-	PackCapacityKwh float64            `json:"pack_capacity_kwh"`
-	AvgWhPerKm      float64            `json:"avg_wh_per_km"`
-	EffectiveGridKw float64            `json:"effective_grid_kw"`
-	Config          BmsConfig          `json:"config"`
-	SolarUpdatedAt  string             `json:"solar_updated_at"`
-	V2C             SolarV2C           `json:"v2c"`
-	Tariff          SolarTariff        `json:"tariff"`
-	Days            []BmsDayProjection `json:"days"`
-	Proposal        BmsProposal        `json:"proposal"`
-	CarState        string             `json:"car_state"`
-	TodayDrivenKm   float64            `json:"today_driven_km"`
-	SentryActive    bool               `json:"sentry_active"`
-	DrivingMode     string             `json:"driving_mode"`
-	AvgDailyKm      float64            `json:"avg_daily_km"`
-	CoastSummary    string             `json:"coast_summary"`
-	Schedule        BmsScheduleState   `json:"schedule"`
+	Status            string             `json:"status"` // "calibrated" | "due_soon" | "due_routine" | "due"
+	DaysSinceDeep     *int               `json:"days_since_deep"`
+	DaysSince100      *int               `json:"days_since_100"`
+	NextRoutineInDays int                `json:"next_routine_in_days"`
+	NextDeepInDays    int                `json:"next_deep_in_days"`
+	NeedDeepDrain     bool               `json:"need_deep_drain"`
+	CurrentSoC        int                `json:"current_soc"`
+	PackCapacityKwh   float64            `json:"pack_capacity_kwh"`
+	AvgWhPerKm        float64            `json:"avg_wh_per_km"`
+	EffectiveGridKw   float64            `json:"effective_grid_kw"`
+	Config            BmsConfig          `json:"config"`
+	Learned           LearnedProfile     `json:"learned"`
+	SolarUpdatedAt    string             `json:"solar_updated_at"`
+	V2C               SolarV2C           `json:"v2c"`
+	Tariff            SolarTariff        `json:"tariff"`
+	Days              []BmsDayProjection `json:"days"`
+	Proposal          BmsProposal        `json:"proposal"`
+	CarState          string             `json:"car_state"`
+	TodayDrivenKm     float64            `json:"today_driven_km"`
+	SentryActive      bool               `json:"sentry_active"`
+	DrivingMode       string             `json:"driving_mode"`
+	AvgDailyKm        float64            `json:"avg_daily_km"`
+	CoastSummary      string             `json:"coast_summary"`
+	Schedule          BmsScheduleState   `json:"schedule"`
 }
 
 func defaultBmsConfig() BmsConfig {
 	return BmsConfig{
-		IcpLimitKw:        4.2,
-		HouseBaseWatts:    600,
-		FvMinBaseWatts:    1250,
-		CadenceDays:       30,
-		DeepSocTarget:     20,
-		MaxIdleHoursAt100: 2.0,
-		AcEfficiencyPct:   88.0,
-		UseCustomPrices:   false,
-		PriceP1:           0.171,
-		PriceP2:           0.104,
-		PriceP3:           0.080,
-		TripTargetISO:     "",
+		IcpLimitKw:          4.1,
+		HouseBaseWatts:      600,
+		FvMinBaseWatts:      1250,
+		CadenceDays:         30,
+		RoutineIntervalDays: 30,
+		DeepIntervalDays:    90,
+		DeepSocTarget:       20,
+		MaxIdleHoursAt100:   2.0,
+		AcEfficiencyPct:     90.0,
+		UseLearnedProfile:   true,
+		UseCustomPrices:     false,
+		PriceP1:             0.171,
+		PriceP2:             0.104,
+		PriceP3:             0.080,
+		TripTargetISO:       "",
 	}
 }
 
@@ -180,6 +273,8 @@ func loadBmsConfig(facts BmsDbFacts) BmsConfig {
 	}
 	p := econFilePath("bms_config.json")
 	if data, err := os.ReadFile(p); err == nil {
+		var savedMap map[string]any
+		_ = json.Unmarshal(data, &savedMap)
 		var saved BmsConfig
 		if json.Unmarshal(data, &saved) == nil {
 			if saved.IcpLimitKw > 1.0 {
@@ -193,6 +288,17 @@ func loadBmsConfig(facts BmsDbFacts) BmsConfig {
 			}
 			if saved.CadenceDays >= 7 {
 				cfg.CadenceDays = saved.CadenceDays
+				cfg.RoutineIntervalDays = saved.CadenceDays
+			}
+			if saved.RoutineIntervalDays >= 7 {
+				cfg.RoutineIntervalDays = saved.RoutineIntervalDays
+				cfg.CadenceDays = saved.RoutineIntervalDays
+			}
+			if saved.DeepIntervalDays >= 14 {
+				cfg.DeepIntervalDays = saved.DeepIntervalDays
+			}
+			if _, ok := savedMap["use_learned_profile"]; ok {
+				cfg.UseLearnedProfile = saved.UseLearnedProfile
 			}
 			if saved.DeepSocTarget >= 5 && saved.DeepSocTarget <= 40 {
 				cfg.DeepSocTarget = saved.DeepSocTarget
@@ -217,6 +323,26 @@ func loadBmsConfig(facts BmsDbFacts) BmsConfig {
 		}
 	}
 	return cfg
+}
+
+func loadBmsLearner() BmsLearnerFile {
+	out := BmsLearnerFile{
+		QuietAvgKw:   0.35,
+		MorningAvgKw: 1.50,
+	}
+	p := econFilePath("bms_learner.json")
+	if data, err := os.ReadFile(p); err == nil {
+		_ = json.Unmarshal(data, &out)
+	}
+	return out
+}
+
+func loadBmsDebriefRaw() json.RawMessage {
+	p := econFilePath("bms_debrief.json")
+	if data, err := os.ReadFile(p); err == nil && len(bytes.TrimSpace(data)) > 0 {
+		return json.RawMessage(data)
+	}
+	return json.RawMessage(`{"latest":null,"history":[]}`)
 }
 
 func saveJSONAtomic(path string, v any) error {
@@ -288,7 +414,7 @@ func parseTripTarget(raw string, loc *time.Location) (time.Time, bool) {
 	return time.Time{}, false
 }
 
-func buildBmsCalibration(facts BmsDbFacts, cfg BmsConfig, solar SolarData, sched BmsScheduleState, tripOverride string, sentryParam string, drivingParam string) BmsCalibrationResponse {
+func buildBmsCalibration(facts BmsDbFacts, cfg BmsConfig, solar SolarData, sched BmsScheduleState, learnerFile BmsLearnerFile, learnerDb BmsLearnerDbStats, tripOverride string, sentryParam string, drivingParam string) BmsCalibrationResponse {
 	loc := madridLoc()
 	now := time.Now().In(loc)
 
@@ -316,15 +442,59 @@ func buildBmsCalibration(facts BmsDbFacts, cfg BmsConfig, solar SolarData, sched
 		daysSince100 = &d
 	}
 
-	status := "optimal"
-	if daysSinceDeep == nil || *daysSinceDeep >= cfg.CadenceDays {
+	isDeepDue := daysSinceDeep == nil || *daysSinceDeep >= cfg.DeepIntervalDays
+	isRoutineDue := daysSince100 == nil || *daysSince100 >= cfg.RoutineIntervalDays
+	nextRoutineIn := 0
+	if daysSince100 != nil && *daysSince100 < cfg.RoutineIntervalDays {
+		nextRoutineIn = cfg.RoutineIntervalDays - *daysSince100
+	}
+	nextDeepIn := 0
+	if daysSinceDeep != nil && *daysSinceDeep < cfg.DeepIntervalDays {
+		nextDeepIn = cfg.DeepIntervalDays - *daysSinceDeep
+	}
+
+	status := "calibrated"
+	if isDeepDue {
 		status = "due"
-	} else if *daysSinceDeep >= cfg.CadenceDays-5 {
+	} else if isRoutineDue {
+		status = "due_routine"
+	} else if nextRoutineIn <= 5 || nextDeepIn <= 5 {
 		status = "due_soon"
 	}
 
+	quietAvg := learnerFile.QuietAvgKw
+	if quietAvg <= 0 {
+		quietAvg = 0.35
+	}
+	morningAvg := learnerFile.MorningAvgKw
+	if morningAvg <= 0 {
+		morningAvg = 1.50
+	}
+	learned := LearnedProfile{
+		UpdatedAt:         learnerFile.UpdatedAt,
+		SampleHours:       learnerFile.SampleHours,
+		HourlyBaseKw:      learnerFile.HourlyBaseKw,
+		QuietAvgKw:        math.Round(quietAvg*100) / 100,
+		MorningAvgKw:      math.Round(morningAvg*100) / 100,
+		QuietHeadroomKw:   math.Round(math.Max(1.4, cfg.IcpLimitKw-quietAvg)*100) / 100,
+		MorningHeadroomKw: math.Round(math.Max(1.4, cfg.IcpLimitKw-morningAvg)*100) / 100,
+		LowAmpEffPct:      learnerDb.LowAmpEffPct,
+		HighAmpEffPct:     learnerDb.HighAmpEffPct,
+		OverallEffPct:     learnerDb.OverallEffPct,
+		BalancingMins:     learnerDb.BalancingMins,
+		LatestRatedKm:     learnerDb.LatestRatedKm,
+		SampleCount:       learnerDb.SampleCount,
+	}
+
 	effectiveGridKw := math.Max(1.4, cfg.IcpLimitKw-(cfg.HouseBaseWatts/1000.0))
-	acEff := math.Max(0.75, math.Min(0.98, cfg.AcEfficiencyPct/100.0))
+	if cfg.UseLearnedProfile {
+		effectiveGridKw = learned.QuietHeadroomKw
+	}
+	effPct := cfg.AcEfficiencyPct
+	if cfg.UseLearnedProfile && learnerDb.HighAmpEffPct >= 78 && learnerDb.HighAmpEffPct <= 99 {
+		effPct = learnerDb.HighAmpEffPct
+	}
+	acEff := math.Max(0.75, math.Min(0.98, effPct/100.0))
 	packKwh := facts.PackCapacityKwh
 	if packKwh <= 0 {
 		packKwh = 60.0
@@ -449,10 +619,11 @@ func buildBmsCalibration(facts BmsDbFacts, cfg BmsConfig, solar SolarData, sched
 		}
 	}
 
-	// Compute drain needed from current SoC down to DeepSocTarget
-	startSoC := float64(cfg.DeepSocTarget)
-	if float64(facts.CurrentSoC) < startSoC {
-		startSoC = float64(facts.CurrentSoC)
+	// Only include drain-to-deep-target if a deep calibration is due
+	needDeepDrain := isDeepDue
+	startSoC := float64(facts.CurrentSoC)
+	if needDeepDrain && float64(cfg.DeepSocTarget) < startSoC {
+		startSoC = float64(cfg.DeepSocTarget)
 	}
 	drainKwh := math.Max(0, (float64(facts.CurrentSoC)-startSoC)/100.0*packKwh)
 	drainKm := (drainKwh * 1000.0) / whPerKm
@@ -462,8 +633,12 @@ func buildBmsCalibration(facts BmsDbFacts, cfg BmsConfig, solar SolarData, sched
 	battKwhNeeded := ((100.0 - startSoC) / 100.0) * packKwh
 	wallKwhNeeded := battKwhNeeded / acEff
 
-	// Finish 30m before targetTime so BMS balances & car doesn't sit idle at 100%
-	chargeEnd := targetTime.Add(-30 * time.Minute)
+	// Finish using learned balancing buffer (clamped 15..45m) before targetTime
+	balMins := 30.0
+	if cfg.UseLearnedProfile && learnerDb.BalancingMins >= 15 && learnerDb.BalancingMins <= 45 {
+		balMins = learnerDb.BalancingMins
+	}
+	chargeEnd := targetTime.Add(-time.Duration(math.Round(balMins)) * time.Minute)
 	if chargeEnd.Before(now.Add(1 * time.Hour)) {
 		chargeEnd = now.Add(time.Duration(math.Ceil(wallKwhNeeded/effectiveGridKw)) * time.Hour)
 	}
@@ -493,8 +668,22 @@ func buildBmsCalibration(facts BmsDbFacts, cfg BmsConfig, solar SolarData, sched
 	}
 
 	remainingGridKwh := math.Max(0, wallKwhNeeded-estSolarKwh-gridBaseSolarKwh)
-	boostHours := remainingGridKwh / effectiveGridKw
-	boostStart := chargeEnd.Add(-time.Duration(boostHours * float64(time.Hour)))
+	// Walk backward in 15m steps using learned 24h hourly house base load when available
+	var boostStart time.Time
+	if cfg.UseLearnedProfile && len(learnerFile.HourlyBaseKw) == 24 && remainingGridKwh > 0 {
+		rem := remainingGridKwh
+		cur := chargeEnd
+		for iter := 0; iter < 160 && rem > 0; iter++ {
+			cur = cur.Add(-15 * time.Minute)
+			baseKw := learnerFile.HourlyBaseKw[cur.Hour()]
+			availKw := math.Max(1.4, math.Min(cfg.IcpLimitKw-baseKw, 3.8))
+			rem -= availKw * 0.25
+		}
+		boostStart = cur
+	} else {
+		boostHours := remainingGridKwh / effectiveGridKw
+		boostStart = chargeEnd.Add(-time.Duration(boostHours * float64(time.Hour)))
+	}
 	if estSolarKwh > 0 && boostStart.Before(sunset) && sunset.Before(chargeEnd) {
 		boostStart = sunset
 	}
@@ -529,21 +718,28 @@ func buildBmsCalibration(facts BmsDbFacts, cfg BmsConfig, solar SolarData, sched
 		idleWarn = fmt.Sprintf("Finishes %.1fh before departure (target <= %.1fh to avoid sitting at 100%%).", idleH, cfg.MaxIdleHoursAt100)
 	}
 
-	title := "Monthly BMS Calibration Window"
+	title := "Monthly 100% Calibration Window"
+	if needDeepDrain {
+		title = "Quarterly Deep BMS Calibration"
+	}
 	if hasTrip {
 		title = fmt.Sprintf("Trip Plan: 100%% by %s", targetTime.Format("Mon 15:04"))
 	}
 
-	advice := []string{
-		fmt.Sprintf("1. Drop from %d%% to %d%%: drive ~%.0f km, or run Climate/Sentry for ~%.1fh while parked.", facts.CurrentSoC, int(startSoC), drainKm, drainClimateH),
-		fmt.Sprintf("2. Let the car sleep 1 to 3 hours at %d%% or lower so the battery calibrates.", int(startSoC)),
+	var advice []string
+	stepNum := 1
+	if needDeepDrain && drainKwh > 0.5 {
+		advice = append(advice,
+			fmt.Sprintf("1. Drop from %d%% to %d%%: drive ~%.0f km, or run Climate/Sentry for ~%.1fh while parked.", facts.CurrentSoC, int(startSoC), drainKm, drainClimateH),
+			fmt.Sprintf("2. Let the car sleep 1 to 3 hours at %d%% or lower so the battery calibrates.", int(startSoC)),
+		)
+		stepNum = 3
 	}
-	stepNum := 3
 	if estSolarKwh > 1.0 {
 		advice = append(advice, fmt.Sprintf("%d. Start FV + Min on %s to use ~%.1f kWh of solar (%.1f kWh forecast).", stepNum, solarStart.Format("Mon 15:04"), estSolarKwh, solarForecast.Kwh))
 		stepNum++
 	}
-	advice = append(advice, fmt.Sprintf("%d. Switch to Boost at %s (%.1f kW max) to reach 100%% by %s.", stepNum, boostStart.Format("Mon 15:04"), effectiveGridKw, chargeEnd.Format("Mon 15:04")))
+	advice = append(advice, fmt.Sprintf("%d. Switch to Boost at %s (%.1f kW quiet headroom) to reach 100%% by %s.", stepNum, boostStart.Format("Mon 15:04"), effectiveGridKw, chargeEnd.Format("Mon 15:04")))
 
 	// Compute planned SoC trajectory (drain to DeepSocTarget -> charge to 100% -> post-trip use)
 	planSoC := float64(facts.CurrentSoC)
@@ -582,15 +778,19 @@ func buildBmsCalibration(facts BmsDbFacts, cfg BmsConfig, solar SolarData, sched
 	}
 
 	return BmsCalibrationResponse{
-		Status:          status,
-		DaysSinceDeep:   daysSinceDeep,
-		DaysSince100:    daysSince100,
-		CurrentSoC:      facts.CurrentSoC,
-		PackCapacityKwh: math.Round(packKwh*10) / 10,
-		AvgWhPerKm:      math.Round(whPerKm),
-		EffectiveGridKw: math.Round(effectiveGridKw*100) / 100,
-		Config:          cfg,
-		SolarUpdatedAt:  solar.UpdatedAt,
+		Status:            status,
+		DaysSinceDeep:     daysSinceDeep,
+		DaysSince100:      daysSince100,
+		NextRoutineInDays: nextRoutineIn,
+		NextDeepInDays:    nextDeepIn,
+		NeedDeepDrain:     needDeepDrain,
+		CurrentSoC:        facts.CurrentSoC,
+		PackCapacityKwh:   math.Round(packKwh*10) / 10,
+		AvgWhPerKm:        math.Round(whPerKm),
+		EffectiveGridKw:   math.Round(effectiveGridKw*100) / 100,
+		Config:            cfg,
+		Learned:           learned,
+		SolarUpdatedAt:    solar.UpdatedAt,
 		V2C:             solar.V2C,
 		Tariff:          tariff,
 		Days:            days,
@@ -641,4 +841,66 @@ func sendHAWebhook(webhookURL string, payload any) (bool, string) {
 		return false, fmt.Sprintf("HA webhook HTTP %d", resp.StatusCode)
 	}
 	return true, ""
+}
+
+func buildBmsLive(facts BmsDbFacts, cfg BmsConfig, solar SolarData, sched BmsScheduleState, sess ActiveBmsSession, learnerFile BmsLearnerFile, learnerDb BmsLearnerDbStats) BmsLiveResponse {
+	out := BmsLiveResponse{
+		Active:         sess.Active,
+		StartAt:        sess.StartAt,
+		StartSoC:       sess.StartSoC,
+		CurrentSoC:     sess.CurrentSoC,
+		ElapsedMin:     sess.ElapsedMin,
+		AddedKwh:       sess.AddedKwh,
+		PowerKw:        sess.PowerKw,
+		CurrentA:       sess.CurrentA,
+		VoltageV:       sess.VoltageV,
+		GridW:          solar.Live.GridW,
+		PvW:            solar.Live.PvW,
+		HomeBaseW:      solar.Live.HomeBaseW,
+		Phase:          solar.V2C.Profile,
+		ScheduleTarget: sched.TargetEndISO,
+		Points:         sess.Points,
+	}
+	if !sess.Active {
+		return out
+	}
+	packKwh := facts.PackCapacityKwh
+	if packKwh <= 0 {
+		packKwh = 60.0
+	}
+	effPct := cfg.AcEfficiencyPct
+	if cfg.UseLearnedProfile && learnerDb.HighAmpEffPct >= 78 && learnerDb.HighAmpEffPct <= 99 {
+		effPct = learnerDb.HighAmpEffPct
+	}
+	acEff := math.Max(0.75, math.Min(0.98, effPct/100.0))
+	remBattKwh := math.Max(0, (100.0-float64(sess.CurrentSoC))/100.0*packKwh)
+	remWallKwh := remBattKwh / acEff
+	out.RemainingKwh = math.Round(remWallKwh*10) / 10
+
+	// Estimate realistic finish time using hourly learned headroom + Boost transition
+	loc := madridLoc()
+	cur := time.Now().In(loc)
+	boostAt, hasBoost := parseTripTarget(sched.BoostStartISO, loc)
+	rem := remWallKwh
+	for i := 0; i < 160 && rem > 0; i++ {
+		rateKw := math.Max(1.3, sess.PowerKw)
+		if (hasBoost && !cur.Before(boostAt)) || solar.V2C.Profile == "Boost" {
+			baseKw := cfg.HouseBaseWatts / 1000.0
+			if len(learnerFile.HourlyBaseKw) == 24 {
+				baseKw = learnerFile.HourlyBaseKw[cur.Hour()]
+			}
+			rateKw = math.Max(1.4, math.Min(cfg.IcpLimitKw-baseKw, 3.8))
+		}
+		rem -= rateKw * 0.25
+		cur = cur.Add(15 * time.Minute)
+	}
+	out.ProjectedEnd = cur.Format(time.RFC3339)
+
+	// Rough cost so far based on current tariff valley rate
+	rate := solar.Tariff.P3Valley
+	if rate <= 0 {
+		rate = 0.08
+	}
+	out.EstCostSoFar = math.Round((sess.AddedKwh/acEff)*rate*100) / 100
+	return out
 }

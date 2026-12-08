@@ -139,14 +139,111 @@ export interface BmsConfig {
   house_base_watts: number
   fv_min_base_watts: number
   cadence_days: number
+  routine_interval_days: number
+  deep_interval_days: number
   deep_soc_target: number
   max_idle_hours_at_100: number
   ac_efficiency_pct: number
+  use_learned_profile: boolean
   use_custom_prices: boolean
   price_p1: number
   price_p2: number
   price_p3: number
   trip_target_iso: string
+}
+
+export interface LearnedProfile {
+  updated_at: string
+  sample_hours: number
+  hourly_base_kw: number[]
+  quiet_avg_kw: number
+  morning_avg_kw: number
+  quiet_headroom_kw: number
+  morning_headroom_kw: number
+  low_amp_eff_pct: number
+  high_amp_eff_pct: number
+  overall_eff_pct: number
+  balancing_mins: number
+  latest_rated_km: number
+  sample_count: number
+}
+
+export interface BmsChargePoint {
+  ts: string
+  label: string
+  soc: number
+  kw: number
+  amps: number
+  pv_kw?: number
+}
+
+export interface BmsLiveResponse {
+  active: boolean
+  start_at?: string
+  start_soc: number
+  current_soc: number
+  elapsed_min: number
+  added_kwh: number
+  remaining_kwh: number
+  power_kw: number
+  current_a: number
+  voltage_v: number
+  grid_w: number
+  pv_w: number
+  home_base_w: number
+  phase: string
+  projected_end?: string
+  schedule_target?: string
+  est_cost_so_far: number
+  points: BmsChargePoint[]
+}
+
+export interface BmsDebriefEntry {
+  last_process_id: number
+  process_ids: number[]
+  start_at: string
+  end_at: string
+  date_label: string
+  duration_min: number
+  pause_count: number
+  pause_min: number
+  balancing_min: number
+  snap_km: number
+  start_soc: number
+  end_soc: number
+  added_kwh: number
+  used_kwh: number
+  efficiency_pct: number
+  solar_kwh: number
+  grid_kwh: number
+  cost_eur: number
+  est_cost_eur: number | null
+  type: string
+  is_deep: boolean
+  verdict: string
+  summary_text?: string
+  health_delta: {
+    new_rated_km: number
+    before_rated_km?: number
+    prev_rated_km: number
+    prev_100_km?: number
+    delta_km: number
+    new_health_pct: number
+    before_health_pct?: number
+    prev_health_pct: number
+    delta_health_pct: number
+    loss_from_new_pct?: number
+    usable_kwh: number
+    delta_kwh: number
+  }
+  points: BmsChargePoint[]
+}
+
+export interface BmsDebriefResponse {
+  updated_at?: string
+  last_debrief_process_id?: number
+  latest: BmsDebriefEntry | null
+  history: BmsDebriefEntry[]
 }
 
 export interface BmsDayProjection {
@@ -188,6 +285,7 @@ export interface BmsScheduleState {
   solar_start_iso: string
   boost_start_iso: string
   target_end_iso: string
+  estimated_cost_eur?: number | null
   paused: boolean
   updated_at: string
   last_webhook_ok: boolean
@@ -195,14 +293,18 @@ export interface BmsScheduleState {
 }
 
 export interface BmsCalibrationResponse {
-  status: 'optimal' | 'due_soon' | 'due'
+  status: 'calibrated' | 'optimal' | 'due_soon' | 'due_routine' | 'due'
   days_since_deep: number | null
   days_since_100: number | null
+  next_routine_in_days: number
+  next_deep_in_days: number
+  need_deep_drain: boolean
   current_soc: number
   pack_capacity_kwh: number
   avg_wh_per_km: number
   effective_grid_kw: number
   config: BmsConfig
+  learned: LearnedProfile
   solar_updated_at: string
   v2c: {
     profile: string
@@ -278,10 +380,13 @@ export const api = {
     return get<BmsCalibrationResponse>(`/api/calibration${qs ? `?${qs}` : ''}`)
   },
   saveBmsConfig: (cfg: BmsConfig) => post<BmsConfig>('/api/bms-config', cfg),
+  bmsLive: (carId: number | null) => get<BmsLiveResponse>(`/api/bms-live${carId != null ? `?car_id=${carId}` : ''}`),
+  bmsDebrief: () => get<BmsDebriefResponse>('/api/bms-debrief'),
   dispatchBmsSchedule: (payload: {
     action: string
     solar_start_iso: string
     boost_start_iso: string
     target_end_iso: string
+    estimated_cost_eur?: number
   }) => post<BmsScheduleState>('/api/bms-schedule', payload),
 }

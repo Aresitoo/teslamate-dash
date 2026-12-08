@@ -131,8 +131,31 @@ func registerAPI(mux *http.ServeMux, s Store, cfg Config) {
 		}
 		solar := loadSolarData()
 		sched := loadBmsSchedule()
-		resp := buildBmsCalibration(facts, bmsCfg, solar, sched, tripOverride, sentryParam, drivingParam)
+		learnerFile := loadBmsLearner()
+		learnerDb := s.BmsLearnerStats(r.Context(), carID)
+		resp := buildBmsCalibration(facts, bmsCfg, solar, sched, learnerFile, learnerDb, tripOverride, sentryParam, drivingParam)
 		respond(w, resp, nil)
+	})
+
+	mux.HandleFunc("GET /api/bms-live", func(w http.ResponseWriter, r *http.Request) {
+		carID, _ := strconv.Atoi(r.URL.Query().Get("car_id"))
+		if carID <= 0 {
+			carID = 1
+		}
+		facts, _ := s.BmsFacts(r.Context(), carID, 20)
+		bmsCfg := loadBmsConfig(facts)
+		solar := loadSolarData()
+		sched := loadBmsSchedule()
+		learnerFile := loadBmsLearner()
+		learnerDb := s.BmsLearnerStats(r.Context(), carID)
+		sess, _ := s.ActiveChargeSession(r.Context(), carID)
+		respond(w, buildBmsLive(facts, bmsCfg, solar, sched, sess, learnerFile, learnerDb), nil)
+	})
+
+	mux.HandleFunc("GET /api/bms-debrief", func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		w.WriteHeader(http.StatusOK)
+		_, _ = w.Write(loadBmsDebriefRaw())
 	})
 
 	mux.HandleFunc("/api/bms-config", func(w http.ResponseWriter, r *http.Request) {
@@ -159,10 +182,11 @@ func registerAPI(mux *http.ServeMux, s Store, cfg Config) {
 
 	mux.HandleFunc("POST /api/bms-schedule", func(w http.ResponseWriter, r *http.Request) {
 		var req struct {
-			Action        string `json:"action"` // accept | manual | pause | resume | cancel
-			SolarStartISO string `json:"solar_start_iso"`
-			BoostStartISO string `json:"boost_start_iso"`
-			TargetEndISO  string `json:"target_end_iso"`
+			Action           string   `json:"action"` // accept | manual | pause | resume | cancel
+			SolarStartISO    string   `json:"solar_start_iso"`
+			BoostStartISO    string   `json:"boost_start_iso"`
+			TargetEndISO     string   `json:"target_end_iso"`
+			EstimatedCostEur *float64 `json:"estimated_cost_eur,omitempty"`
 		}
 		if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
 			writeJSON(w, http.StatusBadRequest, map[string]string{"error": err.Error()})
@@ -177,6 +201,7 @@ func registerAPI(mux *http.ServeMux, s Store, cfg Config) {
 			sched.SolarStartISO = req.SolarStartISO
 			sched.BoostStartISO = req.BoostStartISO
 			sched.TargetEndISO = req.TargetEndISO
+			sched.EstimatedCostEur = req.EstimatedCostEur
 			sched.Paused = false
 		case "pause":
 			sched.Status = "paused"

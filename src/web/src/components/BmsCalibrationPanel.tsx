@@ -28,7 +28,7 @@ export function BmsCalibrationPanel({
   toast: string | null
   onTripInputChange: (val: string) => void
   onRecalc: (trip: string) => void
-  onOpenPane: (tab: 'forecast' | 'manual' | 'settings') => void
+  onOpenPane: (tab: 'session' | 'forecast' | 'manual' | 'settings') => void
   onDispatchSchedule: (action: 'accept' | 'manual' | 'pause' | 'resume' | 'cancel' | 'restore') => void
 }) {
   if (loading && !data) {
@@ -50,11 +50,27 @@ export function BmsCalibrationPanel({
   if (!data) return null
 
   const badgeColor =
-    data.status === 'due' ? '#f87171' : data.status === 'due_soon' ? '#fbbf24' : '#34d399'
+    data.status === 'due'
+      ? '#f87171'
+      : data.status === 'due_soon' || data.status === 'due_routine'
+        ? '#fbbf24'
+        : '#34d399'
   const badgeLabel =
-    data.status === 'due' ? 'Due' : data.status === 'due_soon' ? 'Due Soon' : 'Optimal'
+    data.status === 'due'
+      ? 'Due'
+      : data.status === 'due_routine'
+        ? '100% Due'
+        : data.status === 'due_soon'
+          ? 'Due Soon'
+          : 'Calibrated'
 
   const activeSched = data.schedule.status === 'scheduled' || data.schedule.status === 'paused'
+  const pastSolarStart =
+    Boolean(data.schedule.solar_start_iso) &&
+    !Number.isNaN(new Date(data.schedule.solar_start_iso).getTime()) &&
+    Date.now() >= new Date(data.schedule.solar_start_iso).getTime()
+  const isRunningSession = activeSched && (data.v2c?.charging || pastSolarStart)
+  const isCalibratedIdle = (data.status === 'calibrated' || data.status === 'optimal') && !tripInput && !activeSched
   const maxSol = Math.max(18, ...data.days.map((d) => d.solcast_kwh))
 
   return (
@@ -146,7 +162,89 @@ export function BmsCalibrationPanel({
         />
       </div>
 
-      {/* Coach Proposal Card */}
+      {/* Main Coach Card: Live Progress / Calibrated Countdown / Proposal */}
+      {isRunningSession ? (
+        <div style={{ padding: '12px 14px', borderRadius: 12, background: 'var(--card)', border: '1px solid #10b98155' }}>
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 9 }}>
+            <div style={{ display: 'flex', alignItems: 'center', gap: 7 }}>
+              <span style={{ width: 8, height: 8, borderRadius: 99, background: '#34d399', boxShadow: '0 0 8px #34d399' }} />
+              <span style={{ fontSize: 12.5, fontWeight: 700, color: 'var(--text-strong)' }}>Calibration Running</span>
+            </div>
+            <button
+              onClick={() => onOpenPane('session')}
+              style={{ fontSize: 10.5, fontWeight: 700, color: '#34d399', background: '#10b98118', border: '1px solid #10b98144', borderRadius: 7, padding: '3px 8px', cursor: 'pointer' }}
+            >
+              Live Pane →
+            </button>
+          </div>
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: 7, marginBottom: 10 }}>
+            <div style={{ background: 'var(--card-2)', padding: '6px 8px', borderRadius: 8 }}>
+              <div style={{ fontSize: 9, color: 'var(--muted)' }}>PROGRESS</div>
+              <div style={{ fontSize: 12, fontWeight: 700, color: '#34d399', marginTop: 1 }}>{data.current_soc}% → 100%</div>
+            </div>
+            <div style={{ background: 'var(--card-2)', padding: '6px 8px', borderRadius: 8 }}>
+              <div style={{ fontSize: 9, color: 'var(--muted)' }}>ACTIVE PHASE</div>
+              <div style={{ fontSize: 12, fontWeight: 700, color: 'var(--text-strong)', marginTop: 1 }}>{data.v2c.profile}</div>
+            </div>
+            <div style={{ background: 'var(--card-2)', padding: '6px 8px', borderRadius: 8 }}>
+              <div style={{ fontSize: 9, color: 'var(--muted)' }}>TARGET END</div>
+              <div style={{ fontSize: 11, fontWeight: 700, color: 'var(--text-strong)', marginTop: 2 }}>{fmtShortDT(data.schedule.target_end_iso)}</div>
+            </div>
+          </div>
+          <div style={{ fontSize: 10.5, color: 'var(--muted-2)', background: 'var(--card-2)', padding: '7px 9px', borderRadius: 8, marginBottom: 10 }}>
+            FV+Min: {fmtShortDT(data.schedule.solar_start_iso)} → Boost: {fmtShortDT(data.schedule.boost_start_iso)} → End: {fmtShortDT(data.schedule.target_end_iso)}
+          </div>
+          <div style={{ display: 'flex', gap: 8 }}>
+            <button
+              disabled={busy}
+              onClick={() => onDispatchSchedule(data.schedule.paused ? 'resume' : 'pause')}
+              style={{ flex: 1, padding: '8px 10px', fontSize: 11.5, fontWeight: 700, borderRadius: 8, border: 'none', background: data.schedule.paused ? '#3b82f6' : '#f59e0b', color: '#fff', cursor: 'pointer' }}
+            >
+              {data.schedule.paused ? 'Resume' : 'Pause Now'}
+            </button>
+            <button
+              disabled={busy}
+              onClick={() => onDispatchSchedule('cancel')}
+              style={{ padding: '8px 12px', fontSize: 11.5, fontWeight: 600, borderRadius: 8, border: '1px solid #ef444466', background: '#ef444422', color: '#f87171', cursor: 'pointer' }}
+            >
+              Cancel
+            </button>
+          </div>
+        </div>
+      ) : isCalibratedIdle ? (
+        <div style={{ padding: '12px 14px', borderRadius: 12, background: 'var(--card)', border: '1px solid #10b98144' }}>
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 8 }}>
+            <span style={{ fontSize: 12.5, fontWeight: 700, color: '#34d399' }}>Battery Calibrated</span>
+            <span style={{ fontSize: 10.5, color: 'var(--muted)' }}>V2C: {data.v2c.profile}</span>
+          </div>
+          <div style={{ fontSize: 11.5, color: 'var(--muted-2)', lineHeight: 1.5, marginBottom: 10 }}>
+            Next 100% top-up in <strong style={{ color: 'var(--text-strong)' }}>{data.next_routine_in_days}d</strong> · Deep &le;{data.config.deep_soc_target}% calibration in{' '}
+            <strong style={{ color: 'var(--text-strong)' }}>{data.next_deep_in_days}d</strong>. Pick a date above anytime if you need a trip plan.
+          </div>
+          <div style={{ display: 'flex', gap: 8 }}>
+            <button
+              onClick={() => onOpenPane('session')}
+              style={{ flex: 1, padding: '8px 10px', fontSize: 11.5, fontWeight: 700, borderRadius: 8, border: '1px solid #10b98155', background: '#10b98118', color: '#34d399', cursor: 'pointer' }}
+            >
+              View Last Debrief →
+            </button>
+            <button
+              onClick={() => onOpenPane('settings')}
+              style={{ padding: '8px 10px', fontSize: 11, fontWeight: 600, borderRadius: 8, border: '1px solid var(--border)', background: 'var(--chip)', color: 'var(--text-strong)', cursor: 'pointer' }}
+            >
+              Settings
+            </button>
+            <button
+              disabled={busy}
+              onClick={() => onDispatchSchedule('restore')}
+              title="Reset V2C to FV+Min / 29A and TeslaBLE limit to 50%"
+              style={{ padding: '8px 10px', fontSize: 11, fontWeight: 600, borderRadius: 8, border: '1px solid var(--border)', background: 'transparent', color: 'var(--muted-2)', cursor: 'pointer' }}
+            >
+              Restore
+            </button>
+          </div>
+        </div>
+      ) : (
       <div style={{ padding: '12px 14px', borderRadius: 12, background: 'var(--card)', border: '1px solid var(--border)' }}>
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 9 }}>
           <span style={{ fontSize: 12.5, fontWeight: 700, color: 'var(--text-strong)' }}>{data.proposal.title}</span>
@@ -237,6 +335,7 @@ export function BmsCalibrationPanel({
           )}
         </div>
       </div>
+      )}
 
       {/* HA-inspired 7-Day Solcast + Planned SoC Strip */}
       <div style={{ padding: '12px 12px', borderRadius: 12, background: 'var(--card)', border: '1px solid var(--border)' }}>

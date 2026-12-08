@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"math"
+	"sort"
 	"strings"
 	"time"
 
@@ -787,11 +788,63 @@ func (db *DB) BmsFacts(ctx context.Context, carID int, deepTarget int) (BmsDbFac
 	`, carID).Scan(&last100)
 	out.Last100At = last100
 
-	_ = db.pool.QueryRow(ctx, `
-		SELECT MAX(end_date)
+	type procRow struct {
+		id       int
+		startAt  time.Time
+		endAt    time.Time
+		startSoC int
+		endSoC   int
+		ratedKm  float64
+	}
+	var procs []procRow
+	if pRows, err := db.pool.Query(ctx, `
+		SELECT id, start_date, end_date,
+		       COALESCE(start_battery_level, 50)::int,
+		       COALESCE(end_battery_level, 50)::int,
+		       COALESCE(end_rated_range_km, 0)::float8
 		FROM charging_processes
-		WHERE car_id = $1 AND start_battery_level <= $2 AND end_battery_level >= 99
-	`, carID, deepTarget).Scan(&lastDeep)
+		WHERE car_id = $1 AND end_date IS NOT NULL
+		ORDER BY id DESC LIMIT 80
+	`, carID); err == nil {
+		for pRows.Next() {
+			var r procRow
+			if pRows.Scan(&r.id, &r.startAt, &r.endAt, &r.startSoC, &r.endSoC, &r.ratedKm) == nil {
+				procs = append(procs, r)
+			}
+		}
+		pRows.Close()
+	}
+
+	// Merge consecutive sessions with <=45 min gap and zero drives between them
+	for i := 0; i < len(procs); i++ {
+		if procs[i].endSoC < 99 {
+			continue
+		}
+		chainStartSoC := procs[i].startSoC
+		cur := procs[i]
+		for j := i + 1; j < len(procs); j++ {
+			prev := procs[j]
+			gapMin := cur.startAt.Sub(prev.endAt).Minutes()
+			if gapMin < 0 || gapMin > 45 {
+				break
+			}
+			var drivesBetween int
+			_ = db.pool.QueryRow(ctx, `
+				SELECT COUNT(*)::int FROM drives
+				WHERE car_id = $1 AND start_date >= $2 AND start_date <= $3
+			`, carID, prev.endAt, cur.startAt).Scan(&drivesBetween)
+			if drivesBetween > 0 {
+				break
+			}
+			chainStartSoC = prev.startSoC
+			cur = prev
+		}
+		if chainStartSoC <= deepTarget {
+			t := procs[i].endAt
+			lastDeep = &t
+			break
+		}
+	}
 	out.LastDeepAt = lastDeep
 
 	var acEff float64
@@ -887,5 +940,214 @@ func (db *DB) BmsFacts(ctx context.Context, carID int, deepTarget int) (BmsDbFac
 		  AND distance > 0.1
 	`, carID).Scan(&out.TodayDrivenKm)
 
+	return out, nil
+}
+
+func (db *DB) BmsLearnerStats(ctx context.Context, carID int) BmsLearnerDbStats {
+	if carID <= 0 {
+		carID = 1
+	}
+	res := BmsLearnerDbStats{
+		LowAmpEffPct:  84.0,
+		HighAmpEffPct: 91.0,
+		OverallEffPct: 88.0,
+		BalancingMins: 20.0,
+	}
+	var lowEff, highEff, allEff float64
+	_ = db.pool.QueryRow(ctx, `
+		SELECT COALESCE(AVG(cp.charge_energy_added / NULLIF(cp.charge_energy_used, 0) * 100), 84.0)::float8
+		FROM charging_processes cp
+		JOIN LATERAL (
+			SELECT AVG(charger_actual_current)::float8 AS avg_a
+			FROM charges c WHERE c.charging_process_id = cp.id AND c.charger_actual_current > 0
+		) ca ON true
+		WHERE cp.car_id = $1 AND cp.charge_energy_used > 2 AND cp.charge_energy_added > 1 AND ca.avg_a <= 8.5
+	`, carID).Scan(&lowEff)
+	if lowEff >= 75 && lowEff <= 98 {
+		res.LowAmpEffPct = math.Round(lowEff*10) / 10
+	}
+
+	_ = db.pool.QueryRow(ctx, `
+		SELECT COALESCE(AVG(cp.charge_energy_added / NULLIF(cp.charge_energy_used, 0) * 100), 91.0)::float8
+		FROM charging_processes cp
+		JOIN LATERAL (
+			SELECT AVG(charger_actual_current)::float8 AS avg_a
+			FROM charges c WHERE c.charging_process_id = cp.id AND c.charger_actual_current > 0
+		) ca ON true
+		WHERE cp.car_id = $1 AND cp.charge_energy_used > 2 AND cp.charge_energy_added > 1 AND ca.avg_a >= 11.5
+	`, carID).Scan(&highEff)
+	if highEff >= 78 && highEff <= 99 {
+		res.HighAmpEffPct = math.Round(highEff*10) / 10
+	}
+
+	_ = db.pool.QueryRow(ctx, `
+		SELECT COALESCE(AVG(charge_energy_added / NULLIF(charge_energy_used, 0) * 100), 88.0)::float8
+		FROM charging_processes
+		WHERE car_id = $1 AND charge_energy_used > 2 AND charge_energy_added > 1
+	`, carID).Scan(&allEff)
+	if allEff >= 75 && allEff <= 98 {
+		res.OverallEffPct = math.Round(allEff*10) / 10
+	}
+
+	// Median top-balancing tail minutes (>=98% -> end) + latest 100% rated km
+	var balList []float64
+	if rows, err := db.pool.Query(ctx, `
+		SELECT cp.id, cp.end_date, COALESCE(cp.end_rated_range_km, 0)::float8,
+		       (SELECT MIN(c.date) FROM charges c WHERE c.charging_process_id = cp.id AND c.battery_level >= 98)
+		FROM charging_processes cp
+		WHERE cp.car_id = $1 AND cp.end_date IS NOT NULL AND cp.end_battery_level >= 99
+		ORDER BY cp.id DESC LIMIT 6
+	`, carID); err == nil {
+		first := true
+		for rows.Next() {
+			var pid int
+			var endAt time.Time
+			var ratedKm float64
+			var balStart *time.Time
+			if rows.Scan(&pid, &endAt, &ratedKm, &balStart) == nil {
+				res.SampleCount++
+				if first && ratedKm > 0 {
+					res.LatestRatedKm = math.Round(ratedKm*10) / 10
+					first = false
+				}
+				if balStart != nil {
+					mins := endAt.Sub(*balStart).Minutes()
+					if mins >= 2 && mins <= 90 {
+						balList = append(balList, mins)
+					}
+				}
+			}
+		}
+		rows.Close()
+	}
+	if len(balList) > 0 {
+		sort.Float64s(balList)
+		res.BalancingMins = math.Round(balList[len(balList)/2]*10) / 10
+	}
+	return res
+}
+
+func (db *DB) ActiveChargeSession(ctx context.Context, carID int) (ActiveBmsSession, error) {
+	if carID <= 0 {
+		carID = 1
+	}
+	out := ActiveBmsSession{}
+	type procRow struct {
+		id       int
+		startAt  time.Time
+		endAt    *time.Time
+		startSoC int
+		addedKwh float64
+		usedKwh  float64
+	}
+	var active procRow
+	err := db.pool.QueryRow(ctx, `
+		SELECT id, start_date, end_date, COALESCE(start_battery_level, 0)::int,
+		       COALESCE(charge_energy_added, 0)::float8, COALESCE(charge_energy_used, 0)::float8
+		FROM charging_processes
+		WHERE car_id = $1 AND end_date IS NULL
+		ORDER BY id DESC LIMIT 1
+	`, carID).Scan(&active.id, &active.startAt, &active.endAt, &active.startSoC, &active.addedKwh, &active.usedKwh)
+	if err != nil {
+		return out, nil
+	}
+	out.Active = true
+	ids := []int{active.id}
+	curStart := active.startAt
+	startAt := active.startAt
+	startSoC := active.startSoC
+	totalAdded := active.addedKwh
+
+	if prevRows, err := db.pool.Query(ctx, `
+		SELECT id, start_date, end_date, COALESCE(start_battery_level, 0)::int,
+		       COALESCE(charge_energy_added, 0)::float8
+		FROM charging_processes
+		WHERE car_id = $1 AND id < $2 AND end_date IS NOT NULL
+		ORDER BY id DESC LIMIT 10
+	`, carID, active.id); err == nil {
+		var prevs []procRow
+		for prevRows.Next() {
+			var r procRow
+			var endAt time.Time
+			if prevRows.Scan(&r.id, &r.startAt, &endAt, &r.startSoC, &r.addedKwh) == nil {
+				r.endAt = &endAt
+				prevs = append(prevs, r)
+			}
+		}
+		prevRows.Close()
+		for _, prev := range prevs {
+			if prev.endAt == nil {
+				break
+			}
+			gapMin := curStart.Sub(*prev.endAt).Minutes()
+			if gapMin < 0 || gapMin > 45 {
+				break
+			}
+			var drivesBetween int
+			_ = db.pool.QueryRow(ctx, `
+				SELECT COUNT(*)::int FROM drives
+				WHERE car_id = $1 AND start_date >= $2 AND start_date <= $3
+			`, carID, *prev.endAt, curStart).Scan(&drivesBetween)
+			if drivesBetween > 0 {
+				break
+			}
+			ids = append(ids, prev.id)
+			curStart = prev.startAt
+			startAt = prev.startAt
+			startSoC = prev.startSoC
+			totalAdded += prev.addedKwh
+		}
+	}
+
+	out.StartAt = startAt.Format(time.RFC3339)
+	out.StartSoC = startSoC
+	out.ElapsedMin = math.Round(time.Since(startAt).Minutes())
+	out.AddedKwh = math.Round(totalAdded*100) / 100
+
+	var pts []BmsChargePoint
+	if cRows, err := db.pool.Query(ctx, `
+		SELECT date, COALESCE(battery_level, 0)::int, COALESCE(charger_power, 0)::float8,
+		       COALESCE(charger_actual_current, 0)::int, COALESCE(charger_voltage, 230)::int
+		FROM charges
+		WHERE charging_process_id = ANY($1)
+		ORDER BY date ASC
+	`, ids); err == nil {
+		loc := madridLoc()
+		for cRows.Next() {
+			var dt time.Time
+			var soc, amps, volts int
+			var kw float64
+			if cRows.Scan(&dt, &soc, &kw, &amps, &volts) == nil {
+				pts = append(pts, BmsChargePoint{
+					Ts:    dt.In(loc).Format(time.RFC3339),
+					Label: dt.In(loc).Format("15:04"),
+					SoC:   soc,
+					Kw:    math.Round(kw*100) / 100,
+					Amps:  amps,
+				})
+				out.CurrentSoC = soc
+				out.PowerKw = math.Round(kw*100) / 100
+				out.CurrentA = amps
+				out.VoltageV = volts
+			}
+		}
+		cRows.Close()
+	}
+
+	if len(pts) > 90 {
+		step := len(pts) / 90
+		if step < 1 {
+			step = 1
+		}
+		sampled := make([]BmsChargePoint, 0, 92)
+		for i := 0; i < len(pts); i += step {
+			sampled = append(sampled, pts[i])
+		}
+		if sampled[len(sampled)-1].Ts != pts[len(pts)-1].Ts {
+			sampled = append(sampled, pts[len(pts)-1])
+		}
+		pts = sampled
+	}
+	out.Points = pts
 	return out, nil
 }
