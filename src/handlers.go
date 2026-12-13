@@ -183,10 +183,15 @@ func registerAPI(mux *http.ServeMux, s Store, cfg Config) {
 	mux.HandleFunc("POST /api/bms-schedule", func(w http.ResponseWriter, r *http.Request) {
 		var req struct {
 			Action           string   `json:"action"` // accept | manual | pause | resume | cancel
+			Title            string   `json:"title,omitempty"`
 			SolarStartISO    string   `json:"solar_start_iso"`
 			BoostStartISO    string   `json:"boost_start_iso"`
 			TargetEndISO     string   `json:"target_end_iso"`
 			EstimatedCostEur *float64 `json:"estimated_cost_eur,omitempty"`
+			EstSolarKwh      *float64 `json:"est_solar_kwh,omitempty"`
+			EstGridKwh       *float64 `json:"est_grid_kwh,omitempty"`
+			EstDurationHours *float64 `json:"est_duration_hours,omitempty"`
+			ColdBufferPct    *float64 `json:"cold_buffer_pct,omitempty"`
 		}
 		if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
 			writeJSON(w, http.StatusBadRequest, map[string]string{"error": err.Error()})
@@ -226,6 +231,21 @@ func registerAPI(mux *http.ServeMux, s Store, cfg Config) {
 		})
 		sched.LastWebhookOK = ok
 		sched.LastWebhookErr = whErr
+		if req.Action == "accept" || req.Action == "manual" {
+			_ = saveJSONAtomic(econFilePath("bms_last_plan.json"), map[string]any{
+				"saved_at":           nowStr,
+				"mode":               req.Action,
+				"title":              req.Title,
+				"solar_start_iso":    sched.SolarStartISO,
+				"boost_start_iso":    sched.BoostStartISO,
+				"target_end_iso":     sched.TargetEndISO,
+				"est_cost_eur":       req.EstimatedCostEur,
+				"est_solar_kwh":      req.EstSolarKwh,
+				"est_grid_kwh":       req.EstGridKwh,
+				"est_duration_hours": req.EstDurationHours,
+				"cold_buffer_pct":    req.ColdBufferPct,
+			})
+		}
 		if err := saveJSONAtomic(econFilePath("bms_schedule.json"), sched); err != nil {
 			respond(w, nil, err)
 			return

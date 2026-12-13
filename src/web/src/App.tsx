@@ -151,17 +151,27 @@ export default function App() {
         action === 'manual' && manualTimes
           ? {
               action,
+              title: bmsData.proposal.title,
               solar_start_iso: manualTimes.solar ? new Date(manualTimes.solar).toISOString() : bmsData.proposal.solar_start_iso,
               boost_start_iso: manualTimes.boost ? new Date(manualTimes.boost).toISOString() : bmsData.proposal.boost_start_iso,
               target_end_iso: manualTimes.end ? new Date(manualTimes.end).toISOString() : bmsData.proposal.target_end_iso,
               estimated_cost_eur: bmsData.proposal.est_cost_eur,
+              est_solar_kwh: bmsData.proposal.est_solar_kwh,
+              est_grid_kwh: bmsData.proposal.est_grid_kwh,
+              est_duration_hours: bmsData.proposal.est_duration_hours,
+              cold_buffer_pct: bmsData.proposal.cold_buffer_pct,
             }
           : {
               action,
+              title: bmsData.proposal.title,
               solar_start_iso: bmsData.proposal.solar_start_iso,
               boost_start_iso: bmsData.proposal.boost_start_iso,
               target_end_iso: bmsData.proposal.target_end_iso,
               estimated_cost_eur: bmsData.proposal.est_cost_eur,
+              est_solar_kwh: bmsData.proposal.est_solar_kwh,
+              est_grid_kwh: bmsData.proposal.est_grid_kwh,
+              est_duration_hours: bmsData.proposal.est_duration_hours,
+              cold_buffer_pct: bmsData.proposal.cold_buffer_pct,
             }
       const sched = await api.dispatchBmsSchedule(payload)
       setBmsData({ ...bmsData, schedule: sched })

@@ -266,6 +266,12 @@ export function BmsCalibrationPanel({
           </div>
         </div>
 
+        {(data.proposal.cold_buffer_pct ?? 0) > 0 && (
+          <div style={{ fontSize: 10.5, color: '#7dd3fc', background: '#0ea5e915', border: '1px solid #0ea5e933', borderRadius: 7, padding: '4px 8px', marginBottom: 8 }}>
+            Cold buffer (-{data.proposal.cold_buffer_pct}%{data.proposal.outside_temp_c != null ? ` at ${data.proposal.outside_temp_c.toFixed(1)}°C` : ''}) applied to winter ETA
+          </div>
+        )}
+
         <div style={{ display: 'flex', flexDirection: 'column', gap: 6, fontSize: 11.5, color: 'var(--muted-2)', lineHeight: 1.45, marginBottom: 11 }}>
           {data.proposal.advice_lines.map((line, i) => (
             <div key={i}>{line}</div>

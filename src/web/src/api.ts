@@ -222,6 +222,16 @@ export interface BmsDebriefEntry {
   is_deep: boolean
   verdict: string
   summary_text?: string
+  plan_vs_actual?: {
+    planned_end_iso?: string
+    planned_end_label?: string
+    actual_end_label?: string
+    delta_min?: number | null
+    planned_cost_eur?: number | null
+    actual_cost_eur?: number | null
+    delta_cost_eur?: number | null
+    summary?: string
+  } | null
   health_delta: {
     new_rated_km: number
     before_rated_km?: number
@@ -274,6 +284,8 @@ export interface BmsProposal {
   est_grid_kwh: number
   est_cost_eur: number
   est_duration_hours: number
+  cold_buffer_pct?: number
+  outside_temp_c?: number | null
   idle_hours_at_100: number
   idle_warning?: string
   advice_lines: string[]
@@ -387,6 +399,11 @@ export const api = {
     solar_start_iso: string
     boost_start_iso: string
     target_end_iso: string
+    title?: string
     estimated_cost_eur?: number
+    est_solar_kwh?: number
+    est_grid_kwh?: number
+    est_duration_hours?: number
+    cold_buffer_pct?: number
   }) => post<BmsScheduleState>('/api/bms-schedule', payload),
 }

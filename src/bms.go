@@ -23,6 +23,7 @@ type BmsDbFacts struct {
 	WeekdayAvgKm    [7]float64 // 0=Sun .. 6=Sat
 	CarState        string
 	TodayDrivenKm   float64
+	OutsideTempC    *float64
 }
 
 type BmsConfig struct {
@@ -191,6 +192,8 @@ type BmsProposal struct {
 	EstGridKwh        float64  `json:"est_grid_kwh"`
 	EstCostEur        float64  `json:"est_cost_eur"`
 	EstDurationHours  float64  `json:"est_duration_hours"`
+	ColdBufferPct     float64  `json:"cold_buffer_pct"`
+	OutsideTempC      *float64 `json:"outside_temp_c,omitempty"`
 	IdleHoursAt100    float64  `json:"idle_hours_at_100"`
 	IdleWarning       string   `json:"idle_warning,omitempty"`
 	AdviceLines       []string `json:"advice_lines"`
@@ -494,7 +497,18 @@ func buildBmsCalibration(facts BmsDbFacts, cfg BmsConfig, solar SolarData, sched
 	if cfg.UseLearnedProfile && learnerDb.HighAmpEffPct >= 78 && learnerDb.HighAmpEffPct <= 99 {
 		effPct = learnerDb.HighAmpEffPct
 	}
+	coldBufferPct := 0.0
+	if facts.OutsideTempC != nil {
+		if *facts.OutsideTempC < 8.0 {
+			coldBufferPct = 6.0
+		} else if *facts.OutsideTempC < 12.0 {
+			coldBufferPct = 3.0
+		}
+	}
 	acEff := math.Max(0.75, math.Min(0.98, effPct/100.0))
+	if coldBufferPct > 0 {
+		acEff = math.Max(0.72, acEff*(1.0-coldBufferPct/100.0))
+	}
 	packKwh := facts.PackCapacityKwh
 	if packKwh <= 0 {
 		packKwh = 60.0
@@ -809,6 +823,8 @@ func buildBmsCalibration(facts BmsDbFacts, cfg BmsConfig, solar SolarData, sched
 			EstGridKwh:        math.Round(totalGridKwh*10) / 10,
 			EstCostEur:        math.Round(estCost*100) / 100,
 			EstDurationHours:  math.Round(totalHours*10) / 10,
+			ColdBufferPct:     coldBufferPct,
+			OutsideTempC:      facts.OutsideTempC,
 			IdleHoursAt100:    math.Round(idleH*10) / 10,
 			IdleWarning:       idleWarn,
 			AdviceLines:       advice,

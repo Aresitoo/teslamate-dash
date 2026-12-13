@@ -940,6 +940,16 @@ func (db *DB) BmsFacts(ctx context.Context, carID int, deepTarget int) (BmsDbFac
 		  AND distance > 0.1
 	`, carID).Scan(&out.TodayDrivenKm)
 
+	var outTemp float64
+	if err := db.pool.QueryRow(ctx, `
+		SELECT outside_temp::float8
+		FROM positions
+		WHERE car_id = $1 AND outside_temp IS NOT NULL
+		ORDER BY date DESC LIMIT 1
+	`, carID).Scan(&outTemp); err == nil {
+		out.OutsideTempC = &outTemp
+	}
+
 	return out, nil
 }
 

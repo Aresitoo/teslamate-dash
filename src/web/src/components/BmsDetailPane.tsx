@@ -575,6 +575,12 @@ export default function BmsDetailPane({
                   </div>
                 )}
 
+                {latest.plan_vs_actual?.summary && (
+                  <div style={{ fontSize: 10.5, color: '#cbd5e1', background: 'var(--card-2)', border: '1px solid var(--border)', borderRadius: 8, padding: '5px 9px', marginBottom: 10 }}>
+                    Plan vs Actual: <strong style={{ color: 'var(--text-strong)' }}>{latest.plan_vs_actual.summary}</strong>
+                  </div>
+                )}
+
                 <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, 1fr)', gap: 8, marginBottom: 10 }}>
                   <div style={{ background: 'var(--card-2)', padding: 8, borderRadius: 8 }}>
                     <div style={{ fontSize: 9.5, color: 'var(--muted)' }}>BATTERY HEALTH</div>
