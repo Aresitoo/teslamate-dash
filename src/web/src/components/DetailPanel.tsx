@@ -213,7 +213,18 @@ export default function DetailPanel({ id, units, economics, onClose, onPrev, onN
                         {/* Row 1: Session */}
                         <StatCard label={loc('energy')} value={`+${d.kWh}`} unit="kWh" />
                         <StatCard label={loc('duration')} value={fmtHShort(d.durMin)} unit="" />
-                        <StatCard label={loc('rangeAdded')} value={fmtInt(kmToUnit(d.rangeAddedKm ?? 0, units))} unit={units} />
+                        <StatCard
+                          label={loc('rangeAdded')}
+                          value={fmtInt(kmToUnit(d.rangeAddedKm ?? 0, units))}
+                          unit={units}
+                          sub={
+                            (d.rangeAddedKm ?? 0) > 0 && d.durMin > 0 ? (
+                              <span style={{ color: 'var(--muted-2)' }}>
+                                +{(kmToUnit(d.rangeAddedKm ?? 0, units) / (d.durMin / 60)).toFixed(1)} {units}/h
+                              </span>
+                            ) : undefined
+                          }
+                        />
                         {/* Row 2: Money */}
                         <StatCard label={loc('cost')} value={costVal} unit={costUnit} />
                         <StatCard label={loc('gridRate')} value={rateVal} unit={rateUnit} />
@@ -251,7 +262,12 @@ export default function DetailPanel({ id, units, economics, onClose, onPrev, onN
                           }
                         />
                         <StatCard label={loc('chargerEff')} value={d.chargerEff != null ? `${d.chargerEff}` : '—'} unit={d.chargerEff != null ? '%' : ''} />
-                        <StatCard label={loc('outsideTemp')} value={d.outsideTemp != null ? tempFormatted(d.outsideTemp) : '—'} unit={d.outsideTemp != null ? tempUnit : ''} />
+                        <StatCard
+                          label={loc('outsideTemp')}
+                          value={d.outsideTemp != null ? tempFormatted(d.outsideTemp) : '—'}
+                          unit={d.outsideTemp != null ? tempUnit : ''}
+                          sub={d.batteryHeater ? <span style={{ color: '#ffb74d' }}>Heater ON</span> : undefined}
+                        />
                       </>
                     )
                   })()}
@@ -281,16 +297,6 @@ export default function DetailPanel({ id, units, economics, onClose, onPrev, onN
                       </>
                     )
                   })()}
-                  <StatCard
-                    label={loc('outsideTemp')}
-                    value={d.outsideTemp != null ? tempFormatted(d.outsideTemp) : '—'}
-                    unit={d.outsideTemp != null ? tempUnit : ''}
-                  />
-                  <StatCard
-                    label="Inside"
-                    value={d.insideTemp != null ? tempFormatted(d.insideTemp) : '—'}
-                    unit={d.insideTemp != null ? tempUnit : ''}
-                  />
                   {(() => {
                     const hasAvg = d.effWhKm != null && d.effWhKm > 0 && d.avgEffWhKm != null && d.avgEffWhKm > 0
                     const pct = hasAvg ? Math.round(((d.effWhKm! - d.avgEffWhKm!) / d.avgEffWhKm!) * 100) : null
@@ -309,6 +315,16 @@ export default function DetailPanel({ id, units, economics, onClose, onPrev, onN
                       />
                     )
                   })()}
+                  <StatCard
+                    label={loc('outsideTemp')}
+                    value={d.outsideTemp != null ? tempFormatted(d.outsideTemp) : '—'}
+                    unit={d.outsideTemp != null ? tempUnit : ''}
+                  />
+                  <StatCard
+                    label="Inside"
+                    value={d.insideTemp != null ? tempFormatted(d.insideTemp) : '—'}
+                    unit={d.insideTemp != null ? tempUnit : ''}
+                  />
                   {(() => {
                     const hp = d.powerMaxKw != null ? Math.round(d.powerMaxKw * 1.34102) : null
                     return (
