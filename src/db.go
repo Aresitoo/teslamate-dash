@@ -455,7 +455,32 @@ func (d *DB) Detail(ctx context.Context, id string) (*Detail, error) {
 		}
 		det := &Detail{Activity: acts[0]}
 		det.Series, err = d.driveSeries(ctx, num)
-		return det, err
+		if err != nil {
+			return det, err
+		}
+		var inTemp *float64
+		var pMax, pMin *int
+		var carID int
+		if qErr := d.pool.QueryRow(ctx, `
+			SELECT inside_temp_avg::float8, power_max::int, power_min::int, car_id
+			FROM drives WHERE id = $1
+		`, num).Scan(&inTemp, &pMax, &pMin, &carID); qErr == nil {
+			det.InsideTemp = inTemp
+			det.PowerMaxKw = pMax
+			det.PowerMinKw = pMin
+			var totKm, totKwh float64
+			if aErr := d.pool.QueryRow(ctx, `
+				SELECT COALESCE(SUM(dr.distance), 0)::float8,
+				       COALESCE(SUM(GREATEST(0, COALESCE(dr.start_ideal_range_km - dr.end_ideal_range_km, 0)) * COALESCE(cr.efficiency, 0)), 0)::float8
+				FROM drives dr
+				LEFT JOIN cars cr ON cr.id = dr.car_id
+				WHERE dr.car_id = $1 AND dr.distance > 0.2
+			`, carID).Scan(&totKm, &totKwh); aErr == nil && totKm > 10 && totKwh > 1 {
+				avgEff := math.Round((totKwh * 1000.0) / totKm)
+				det.AvgEffWhKm = &avgEff
+			}
+		}
+		return det, nil
 	}
 	acts, err := d.chargeFeed(ctx, all, 1, all.To, &num)
 	if err != nil || len(acts) == 0 {

@@ -127,7 +127,11 @@ type Activity struct {
 type Detail struct {
 	Activity
 	// drives: speed + state of charge over the trip
-	Series []SeriesPoint `json:"series,omitempty"`
+	Series     []SeriesPoint `json:"series,omitempty"`
+	InsideTemp *float64      `json:"insideTemp,omitempty"` // drives: inside_temp_avg
+	PowerMaxKw *int          `json:"powerMaxKw,omitempty"` // drives: power_max in kW
+	PowerMinKw *int          `json:"powerMinKw,omitempty"` // drives: power_min (peak regen) in kW
+	AvgEffWhKm *float64      `json:"avgEffWhKm,omitempty"` // drives: car's overall avg Wh/km
 	// charges: the charging curve and its aggregates
 	Curve          []CurvePoint `json:"curve,omitempty"`
 	AvgKw          float64      `json:"avgKw,omitempty"`

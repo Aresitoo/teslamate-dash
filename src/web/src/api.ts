@@ -117,6 +117,10 @@ export type CurvePoint = { soc: number; kw: number }
 
 export type ActivityDetail = Activity & {
   series?: SeriesPoint[]
+  insideTemp?: number
+  powerMaxKw?: number
+  powerMinKw?: number
+  avgEffWhKm?: number
   curve?: CurvePoint[]
   avgKw?: number
   minKw?: number

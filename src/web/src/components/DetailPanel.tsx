@@ -287,6 +287,46 @@ export default function DetailPanel({ id, units, economics, onClose, onPrev, onN
                     unit={d.outsideTemp != null ? tempUnit : ''}
                   />
                   <StatCard
+                    label="Inside"
+                    value={d.insideTemp != null ? tempFormatted(d.insideTemp) : '—'}
+                    unit={d.insideTemp != null ? tempUnit : ''}
+                  />
+                  {(() => {
+                    const hasAvg = d.effWhKm != null && d.effWhKm > 0 && d.avgEffWhKm != null && d.avgEffWhKm > 0
+                    const pct = hasAvg ? Math.round(((d.effWhKm! - d.avgEffWhKm!) / d.avgEffWhKm!) * 100) : null
+                    return (
+                      <StatCard
+                        label="Vs Your Avg"
+                        value={pct != null ? `${pct > 0 ? '+' : ''}${pct}` : '—'}
+                        unit={pct != null ? '%' : ''}
+                        sub={
+                          hasAvg ? (
+                            <span style={{ color: pct! <= 0 ? '#3ecf8e' : '#ffb74d' }}>
+                              avg {Math.round(d.avgEffWhKm! * effFactor)} Wh/{units}
+                            </span>
+                          ) : undefined
+                        }
+                      />
+                    )
+                  })()}
+                  {(() => {
+                    const hp = d.powerMaxKw != null ? Math.round(d.powerMaxKw * 1.34102) : null
+                    return (
+                      <StatCard
+                        label="Peak Power"
+                        value={hp != null ? `${hp}` : '—'}
+                        unit={hp != null ? 'HP' : ''}
+                        sub={
+                          d.powerMinKw != null ? (
+                            <span style={{ color: '#3ecf8e' }}>
+                              Regen {d.powerMinKw} kW
+                            </span>
+                          ) : undefined
+                        }
+                      />
+                    )
+                  })()}
+                  <StatCard
                     label={loc('elevation')}
                     value={d.ascent != null && d.descent != null ? `▲ ${elevVal(d.ascent)} · ▼ ${elevVal(d.descent)}` : '—'}
                     unit={d.ascent != null && d.descent != null ? elevUnit : ''}
