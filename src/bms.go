@@ -419,6 +419,32 @@ func parseTripTarget(raw string, loc *time.Location) (time.Time, bool) {
 	return time.Time{}, false
 }
 
+// estDailySolarSurplus estimates net PV kWh available to the car across 10:00..16:00
+// after subtracting the learned daytime house load (laundry, dryer, cooking, boiler).
+func estDailySolarSurplus(f SolarDayForecast, hourlyBaseKw []float64, useLearned bool) (surplusKwh float64, daytimeHouseKwh float64) {
+	pv := f.PeakHoursKwh
+	if pv <= 0 {
+		pv = f.Kwh * 0.85
+	}
+	if pv <= 1.0 {
+		return 0, 0
+	}
+	weights := [7]float64{0.09, 0.14, 0.19, 0.21, 0.17, 0.12, 0.08}
+	for i, w := range weights {
+		h := 10 + i
+		baseKw := 0.65
+		if useLearned && len(hourlyBaseKw) == 24 {
+			baseKw = hourlyBaseKw[h]
+		}
+		daytimeHouseKwh += baseKw
+		pvKw := pv * w
+		if pvKw > baseKw {
+			surplusKwh += pvKw - baseKw
+		}
+	}
+	return surplusKwh, daytimeHouseKwh
+}
+
 func buildBmsCalibration(facts BmsDbFacts, cfg BmsConfig, solar SolarData, sched BmsScheduleState, learnerFile BmsLearnerFile, learnerDb BmsLearnerDbStats, tripOverride string, sentryParam string, drivingParam string, targetSoC int) BmsCalibrationResponse {
 	if targetSoC < 50 || targetSoC > 100 {
 		targetSoC = 100
@@ -665,58 +691,141 @@ func buildBmsCalibration(facts BmsDbFacts, cfg BmsConfig, solar SolarData, sched
 		chargeEnd = now.Add(time.Duration(math.Ceil(wallKwhNeeded/effectiveGridKw)) * time.Hour)
 	}
 
-	// Check solar window the day before chargeEnd (or same day if chargeEnd >= 15:00)
-	solarDay := chargeEnd.AddDate(0, 0, -1)
-	if chargeEnd.Hour() >= 15 {
-		solarDay = chargeEnd
-	}
-	solarDayStr := solarDay.Format("2006-01-02")
-	solarForecast := solarByDate[solarDayStr]
-	solarStart := time.Date(solarDay.Year(), solarDay.Month(), solarDay.Day(), 10, 30, 0, 0, loc)
-	sunset := time.Date(solarDay.Year(), solarDay.Month(), solarDay.Day(), 17, 30, 0, 0, loc)
-
+	fvMinBaseKw := math.Max(0.6, cfg.FvMinBaseWatts/1000.0)
+	var solarStart, sunset, boostStart time.Time
+	var solarForecast SolarDayForecast
 	estSolarKwh := 0.0
-	if solarForecast.PeakHoursKwh > 2.0 && solarStart.Before(chargeEnd) && sunset.After(now) {
-		// Assume ~65% of Solcast PV + FV+Min 1.25kW base over solar window (up to 7h)
-		availPv := solarForecast.PeakHoursKwh * 0.65
-		estSolarKwh = math.Min(wallKwhNeeded*0.45, availPv)
-	}
 	gridBaseSolarKwh := 0.0
-	if estSolarKwh > 0 {
-		solarWinH := sunset.Sub(solarStart).Hours()
-		if solarWinH > 0 {
-			gridBaseSolarKwh = math.Min(wallKwhNeeded-estSolarKwh, solarWinH*(cfg.FvMinBaseWatts/1000.0))
+	remainingGridKwh := 0.0
+	daytimeHouseKwh := 0.0
+	solarDaysUsed := 0
+	sameDaySolarOnly := false
+
+	if targetSoC < 100 && battKwhNeeded > 0.2 {
+		// Adaptive 1 / 2 / 3-day planner for partial top-ups:
+		// First check if a single sunny daytime FV+Min window on targetTime's day covers the whole charge.
+		tDayStr := targetTime.Format("2006-01-02")
+		tFc := solarByDate[tDayStr]
+		tSurplus, tHouse := estDailySolarSurplus(tFc, learnerFile.HourlyBaseKw, cfg.UseLearnedProfile)
+		tStart := time.Date(targetTime.Year(), targetTime.Month(), targetTime.Day(), 10, 30, 0, 0, loc)
+		tSunset := time.Date(targetTime.Year(), targetTime.Month(), targetTime.Day(), 17, 30, 0, 0, loc)
+		singleDayCap := tSurplus + 7.0*fvMinBaseKw
+
+		if !hasTrip && tSunset.After(now) && wallKwhNeeded <= singleDayCap {
+			sameDaySolarOnly = true
+			solarDaysUsed = 1
+			solarForecast = tFc
+			daytimeHouseKwh = tHouse
+			solarStart = tStart
+			if solarStart.Before(now) {
+				solarStart = now
+			}
+			sunset = tSunset
+			estSolarKwh = math.Min(wallKwhNeeded, tSurplus)
+			gridBaseSolarKwh = math.Max(0, wallKwhNeeded-estSolarKwh)
+			remainingGridKwh = 0
+			avgKw := fvMinBaseKw + (estSolarKwh / 5.5)
+			durH := math.Max(1.0, math.Min(7.0, wallKwhNeeded/avgKw))
+			chargeEnd = solarStart.Add(time.Duration(math.Round(durH*60)) * time.Minute)
+			targetTime = chargeEnd
+			boostStart = chargeEnd
+		} else {
+			// Multi-day (up to 3 days) solar + FV+Min harvest leading up to chargeEnd, then P3 Boost for any remainder.
+			anchorDay := chargeEnd.AddDate(0, 0, -1)
+			if chargeEnd.Hour() >= 15 {
+				anchorDay = chargeEnd
+			}
+			remNeed := wallKwhNeeded
+			earliestStart := time.Time{}
+			for offset := 0; offset < 3 && remNeed > 0.5; offset++ {
+				d := anchorDay.AddDate(0, 0, -offset)
+				dStart := time.Date(d.Year(), d.Month(), d.Day(), 10, 30, 0, 0, loc)
+				dSunset := time.Date(d.Year(), d.Month(), d.Day(), 17, 30, 0, 0, loc)
+				if !dSunset.After(now) {
+					break
+				}
+				fc := solarByDate[d.Format("2006-01-02")]
+				surp, houseKwh := estDailySolarSurplus(fc, learnerFile.HourlyBaseKw, cfg.UseLearnedProfile)
+				if offset == 0 {
+					solarForecast = fc
+					daytimeHouseKwh = houseKwh
+					sunset = dSunset
+				}
+				if surp <= 0.3 && offset > 0 {
+					continue
+				}
+				useSol := math.Min(remNeed, surp)
+				winH := dSunset.Sub(dStart).Hours()
+				if dStart.Before(now) {
+					winH = math.Max(0, dSunset.Sub(now).Hours())
+				}
+				useBase := math.Min(math.Max(0, remNeed-useSol), winH*fvMinBaseKw)
+				estSolarKwh += useSol
+				gridBaseSolarKwh += useBase
+				remNeed = math.Max(0, remNeed-useSol-useBase)
+				solarDaysUsed++
+				earliestStart = dStart
+			}
+			if !earliestStart.IsZero() {
+				solarStart = earliestStart
+			} else {
+				solarStart = time.Date(anchorDay.Year(), anchorDay.Month(), anchorDay.Day(), 10, 30, 0, 0, loc)
+				sunset = time.Date(anchorDay.Year(), anchorDay.Month(), anchorDay.Day(), 17, 30, 0, 0, loc)
+			}
+			remainingGridKwh = math.Max(0, wallKwhNeeded-estSolarKwh-gridBaseSolarKwh)
 		}
+	} else {
+		// 100% BMS Calibration: continuous single-shot solar afternoon -> overnight P3 Boost
+		solarDay := chargeEnd.AddDate(0, 0, -1)
+		if chargeEnd.Hour() >= 15 {
+			solarDay = chargeEnd
+		}
+		solarForecast = solarByDate[solarDay.Format("2006-01-02")]
+		solarStart = time.Date(solarDay.Year(), solarDay.Month(), solarDay.Day(), 10, 30, 0, 0, loc)
+		sunset = time.Date(solarDay.Year(), solarDay.Month(), solarDay.Day(), 17, 30, 0, 0, loc)
+		if solarStart.Before(chargeEnd) && sunset.After(now) {
+			surp, houseKwh := estDailySolarSurplus(solarForecast, learnerFile.HourlyBaseKw, cfg.UseLearnedProfile)
+			daytimeHouseKwh = houseKwh
+			estSolarKwh = math.Min(wallKwhNeeded*0.5, surp)
+			if estSolarKwh > 0.2 {
+				solarDaysUsed = 1
+				solarWinH := sunset.Sub(solarStart).Hours()
+				if solarWinH > 0 {
+					gridBaseSolarKwh = math.Min(wallKwhNeeded-estSolarKwh, solarWinH*fvMinBaseKw)
+				}
+			}
+		}
+		remainingGridKwh = math.Max(0, wallKwhNeeded-estSolarKwh-gridBaseSolarKwh)
 	}
 
-	remainingGridKwh := math.Max(0, wallKwhNeeded-estSolarKwh-gridBaseSolarKwh)
-	// Walk backward in 15m steps using learned 24h hourly house base load when available
-	var boostStart time.Time
-	if cfg.UseLearnedProfile && len(learnerFile.HourlyBaseKw) == 24 && remainingGridKwh > 0 {
-		rem := remainingGridKwh
-		cur := chargeEnd
-		for iter := 0; iter < 160 && rem > 0; iter++ {
-			cur = cur.Add(-15 * time.Minute)
-			baseKw := learnerFile.HourlyBaseKw[cur.Hour()]
-			availKw := math.Max(1.4, math.Min(cfg.IcpLimitKw-baseKw, 3.8))
-			rem -= availKw * 0.25
+	if !sameDaySolarOnly {
+		// Walk backward in 15m steps using learned 24h hourly house base load when available
+		if cfg.UseLearnedProfile && len(learnerFile.HourlyBaseKw) == 24 && remainingGridKwh > 0 {
+			rem := remainingGridKwh
+			cur := chargeEnd
+			for iter := 0; iter < 160 && rem > 0; iter++ {
+				cur = cur.Add(-15 * time.Minute)
+				baseKw := learnerFile.HourlyBaseKw[cur.Hour()]
+				availKw := math.Max(1.4, math.Min(cfg.IcpLimitKw-baseKw, 3.8))
+				rem -= availKw * 0.25
+			}
+			boostStart = cur
+		} else {
+			boostHours := remainingGridKwh / effectiveGridKw
+			boostStart = chargeEnd.Add(-time.Duration(boostHours * float64(time.Hour)))
 		}
-		boostStart = cur
-	} else {
-		boostHours := remainingGridKwh / effectiveGridKw
-		boostStart = chargeEnd.Add(-time.Duration(boostHours * float64(time.Hour)))
-	}
-	if estSolarKwh > 0 && boostStart.Before(sunset) && sunset.Before(chargeEnd) {
-		boostStart = sunset
-	}
-	if boostStart.Before(now) {
-		boostStart = now
-	}
-	if solarStart.Before(now) {
-		solarStart = now
-	}
-	if estSolarKwh <= 0 {
-		solarStart = boostStart
+		if estSolarKwh > 0 && boostStart.Before(sunset) && sunset.Before(chargeEnd) {
+			boostStart = sunset
+		}
+		if boostStart.Before(now) {
+			boostStart = now
+		}
+		if solarStart.Before(now) {
+			solarStart = now
+		}
+		if estSolarKwh <= 0 {
+			solarStart = boostStart
+		}
 	}
 
 	totalGridKwh := gridBaseSolarKwh + remainingGridKwh
@@ -759,14 +868,26 @@ func buildBmsCalibration(facts BmsDbFacts, cfg BmsConfig, solar SolarData, sched
 		)
 		stepNum = 3
 	}
-	if estSolarKwh > 1.0 {
-		advice = append(advice, fmt.Sprintf("%d. Start FV + Min on %s to use ~%.1f kWh of solar (%.1f kWh forecast).", stepNum, solarStart.Format("Mon 15:04"), estSolarKwh, solarForecast.Kwh))
-		stepNum++
-	}
 	if battKwhNeeded <= 0.2 {
 		advice = []string{fmt.Sprintf("Car is already at %d%% (target %d%%). No charging needed.", facts.CurrentSoC, targetSoC)}
 	} else {
-		advice = append(advice, fmt.Sprintf("%d. Switch to Boost at %s (%.1f kW quiet headroom) to reach %d%% by %s.", stepNum, boostStart.Format("Mon 15:04"), effectiveGridKw, targetSoC, chargeEnd.Format("Mon 15:04")))
+		if estSolarKwh > 0.3 {
+			daysNote := ""
+			if solarDaysUsed > 1 {
+				daysNote = fmt.Sprintf(" across %d days", solarDaysUsed)
+			}
+			houseNote := ""
+			if daytimeHouseKwh > 0.5 {
+				houseNote = fmt.Sprintf(" after ~%.1f kWh daytime house load", daytimeHouseKwh)
+			}
+			advice = append(advice, fmt.Sprintf("%d. Start FV + Min on %s%s to capture ~%.1f kWh net solar surplus (%.1f kWh forecast%s).", stepNum, solarStart.Format("Mon 15:04"), daysNote, estSolarKwh, solarForecast.Kwh, houseNote))
+			stepNum++
+		}
+		if remainingGridKwh <= 0.2 {
+			advice = append(advice, fmt.Sprintf("%d. No overnight Boost needed. FV + Min finishes at %d%% around %s (uses cheapest P3 grid if sun falls short).", stepNum, targetSoC, chargeEnd.Format("Mon 15:04")))
+		} else {
+			advice = append(advice, fmt.Sprintf("%d. Switch to Boost at %s (%.1f kW quiet headroom) for the remaining %.1f kWh to reach %d%% by %s.", stepNum, boostStart.Format("Mon 15:04"), effectiveGridKw, remainingGridKwh, targetSoC, chargeEnd.Format("Mon 15:04")))
+		}
 	}
 
 	// Compute planned SoC trajectory (drain to DeepSocTarget -> charge to 100% -> post-trip use)
