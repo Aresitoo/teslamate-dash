@@ -279,6 +279,7 @@ export interface BmsProposal {
   solar_start_iso: string
   boost_start_iso: string
   target_end_iso: string
+  target_soc?: number
   start_soc_estimate: number
   drain_kwh_needed: number
   drain_km_needed: number
@@ -301,6 +302,7 @@ export interface BmsScheduleState {
   solar_start_iso: string
   boost_start_iso: string
   target_end_iso: string
+  target_soc?: number
   estimated_cost_eur?: number | null
   paused: boolean
   updated_at: string
@@ -386,12 +388,13 @@ export const api = {
   detail: (id: string) => get<ActivityDetail>(`/api/activities/${encodeURIComponent(id)}`),
   economics: () => get<EconomicsData>('/api/economics'),
   standby: (carId: number | null, win: Window) => get<StandbyDrain>(`/api/standby${query(carId, win)}`),
-  calibration: (carId: number | null, tripTarget?: string, sentry?: string, driving?: string) => {
+  calibration: (carId: number | null, tripTarget?: string, sentry?: string, driving?: string, targetSoc?: number) => {
     const p = new URLSearchParams()
     if (carId != null) p.set('car_id', String(carId))
     if (tripTarget) p.set('trip_target', tripTarget)
     if (sentry && sentry !== 'auto') p.set('sentry', sentry)
     if (driving && driving !== 'auto') p.set('driving', driving)
+    if (targetSoc != null && targetSoc >= 50 && targetSoc <= 100) p.set('target_soc', String(targetSoc))
     const qs = p.toString()
     return get<BmsCalibrationResponse>(`/api/calibration${qs ? `?${qs}` : ''}`)
   },
@@ -403,6 +406,7 @@ export const api = {
     solar_start_iso: string
     boost_start_iso: string
     target_end_iso: string
+    target_soc?: number
     title?: string
     estimated_cost_eur?: number
     est_solar_kwh?: number

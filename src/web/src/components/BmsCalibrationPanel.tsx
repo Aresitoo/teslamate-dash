@@ -13,9 +13,11 @@ export function BmsCalibrationPanel({
   loading,
   err,
   tripInput,
+  targetSoc,
   busy,
   toast,
   onTripInputChange,
+  onTargetSocChange,
   onRecalc,
   onOpenPane,
   onDispatchSchedule,
@@ -24,9 +26,11 @@ export function BmsCalibrationPanel({
   loading: boolean
   err: string | null
   tripInput: string
+  targetSoc: number
   busy: boolean
   toast: string | null
   onTripInputChange: (val: string) => void
+  onTargetSocChange: (soc: number) => void
   onRecalc: (trip: string) => void
   onOpenPane: (tab: 'session' | 'forecast' | 'manual' | 'settings') => void
   onDispatchSchedule: (action: 'accept' | 'manual' | 'pause' | 'resume' | 'cancel' | 'restore') => void
@@ -70,7 +74,7 @@ export function BmsCalibrationPanel({
     !Number.isNaN(new Date(data.schedule.solar_start_iso).getTime()) &&
     Date.now() >= new Date(data.schedule.solar_start_iso).getTime()
   const isRunningSession = activeSched && (data.v2c?.charging || pastSolarStart)
-  const isCalibratedIdle = (data.status === 'calibrated' || data.status === 'optimal') && !tripInput && !activeSched
+  const isCalibratedIdle = (data.status === 'calibrated' || data.status === 'optimal') && !tripInput && !activeSched && targetSoc >= 100
   const maxSol = Math.max(18, ...data.days.map((d) => d.solcast_kwh))
 
   return (
@@ -137,14 +141,15 @@ export function BmsCalibrationPanel({
         </div>
       </div>
 
-      {/* Custom Trip Override Bar (Auto-calculates on change) */}
-      <div style={{ padding: '10px 12px', borderRadius: 12, background: 'var(--card)', border: '1px solid var(--border)', display: 'flex', flexDirection: 'column', gap: 7 }}>
+      {/* Charge Target & Ready By Bar (Auto-calculates on change) */}
+      <div style={{ padding: '10px 12px', borderRadius: 12, background: 'var(--card)', border: '1px solid var(--border)', display: 'flex', flexDirection: 'column', gap: 8 }}>
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-          <span style={{ fontSize: 10.5, fontWeight: 600, color: 'var(--muted)' }}>READY 100% BY (OPTIONAL TRIP)</span>
-          {tripInput && (
+          <span style={{ fontSize: 10.5, fontWeight: 600, color: 'var(--muted)' }}>CHARGE TARGET &amp; READY BY</span>
+          {(tripInput || targetSoc < 100) && (
             <button
               onClick={() => {
                 onTripInputChange('')
+                onTargetSocChange(100)
                 onRecalc('')
               }}
               style={{ fontSize: 10, color: '#60a5fa', background: 'transparent', border: 'none', cursor: 'pointer', padding: 0 }}
@@ -152,6 +157,30 @@ export function BmsCalibrationPanel({
               Reset to Auto
             </button>
           )}
+        </div>
+        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(5, 1fr)', gap: 5 }}>
+          {[60, 70, 80, 90, 100].map((pct) => {
+            const active = targetSoc === pct
+            return (
+              <button
+                key={pct}
+                type="button"
+                onClick={() => onTargetSocChange(pct)}
+                style={{
+                  padding: '5px 0',
+                  fontSize: 11,
+                  fontWeight: active ? 700 : 500,
+                  borderRadius: 7,
+                  border: active ? '1px solid #10b98188' : '1px solid var(--border)',
+                  background: active ? '#10b98122' : 'var(--card-2)',
+                  color: active ? '#34d399' : 'var(--muted-2)',
+                  cursor: 'pointer',
+                }}
+              >
+                {pct}%
+              </button>
+            )
+          })}
         </div>
         <CustomDateTimeSelect
           value={tripInput}
@@ -180,7 +209,7 @@ export function BmsCalibrationPanel({
           <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: 7, marginBottom: 10 }}>
             <div style={{ background: 'var(--card-2)', padding: '6px 8px', borderRadius: 8 }}>
               <div style={{ fontSize: 9, color: 'var(--muted)' }}>PROGRESS</div>
-              <div style={{ fontSize: 12, fontWeight: 700, color: '#34d399', marginTop: 1 }}>{data.current_soc}% → 100%</div>
+              <div style={{ fontSize: 12, fontWeight: 700, color: '#34d399', marginTop: 1 }}>{data.current_soc}% → {data.schedule.target_soc || data.proposal.target_soc || 100}%</div>
             </div>
             <div style={{ background: 'var(--card-2)', padding: '6px 8px', borderRadius: 8 }}>
               <div style={{ fontSize: 9, color: 'var(--muted)' }}>ACTIVE PHASE</div>

@@ -23,9 +23,11 @@ type Props = {
     loading: boolean
     err: string | null
     tripInput: string
+    targetSoc: number
     busy: boolean
     toast: string | null
     onTripInputChange: (val: string) => void
+    onTargetSocChange: (soc: number) => void
     onRecalc: (trip: string) => void
     onOpenPane: (tab: 'session' | 'forecast' | 'manual' | 'settings') => void
     onDispatchSchedule: (action: 'accept' | 'manual' | 'pause' | 'resume' | 'cancel' | 'restore') => void

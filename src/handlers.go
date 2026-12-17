@@ -133,7 +133,11 @@ func registerAPI(mux *http.ServeMux, s Store, cfg Config) {
 		sched := loadBmsSchedule()
 		learnerFile := loadBmsLearner()
 		learnerDb := s.BmsLearnerStats(r.Context(), carID)
-		resp := buildBmsCalibration(facts, bmsCfg, solar, sched, learnerFile, learnerDb, tripOverride, sentryParam, drivingParam)
+		targetSoC, _ := strconv.Atoi(r.URL.Query().Get("target_soc"))
+		if targetSoC < 50 || targetSoC > 100 {
+			targetSoC = 100
+		}
+		resp := buildBmsCalibration(facts, bmsCfg, solar, sched, learnerFile, learnerDb, tripOverride, sentryParam, drivingParam, targetSoC)
 		respond(w, resp, nil)
 	})
 
@@ -187,6 +191,7 @@ func registerAPI(mux *http.ServeMux, s Store, cfg Config) {
 			SolarStartISO    string   `json:"solar_start_iso"`
 			BoostStartISO    string   `json:"boost_start_iso"`
 			TargetEndISO     string   `json:"target_end_iso"`
+			TargetSoC        int      `json:"target_soc,omitempty"`
 			EstimatedCostEur *float64 `json:"estimated_cost_eur,omitempty"`
 			EstSolarKwh      *float64 `json:"est_solar_kwh,omitempty"`
 			EstGridKwh       *float64 `json:"est_grid_kwh,omitempty"`
@@ -206,6 +211,11 @@ func registerAPI(mux *http.ServeMux, s Store, cfg Config) {
 			sched.SolarStartISO = req.SolarStartISO
 			sched.BoostStartISO = req.BoostStartISO
 			sched.TargetEndISO = req.TargetEndISO
+			if req.TargetSoC >= 50 && req.TargetSoC <= 100 {
+				sched.TargetSoC = req.TargetSoC
+			} else {
+				sched.TargetSoC = 100
+			}
 			sched.EstimatedCostEur = req.EstimatedCostEur
 			sched.Paused = false
 		case "pause":
@@ -227,6 +237,7 @@ func registerAPI(mux *http.ServeMux, s Store, cfg Config) {
 			"solar_start_iso": sched.SolarStartISO,
 			"boost_start_iso": sched.BoostStartISO,
 			"target_end_iso":  sched.TargetEndISO,
+			"target_soc":      sched.TargetSoC,
 			"paused":          sched.Paused,
 		})
 		sched.LastWebhookOK = ok
@@ -239,6 +250,7 @@ func registerAPI(mux *http.ServeMux, s Store, cfg Config) {
 				"solar_start_iso":    sched.SolarStartISO,
 				"boost_start_iso":    sched.BoostStartISO,
 				"target_end_iso":     sched.TargetEndISO,
+				"target_soc":         sched.TargetSoC,
 				"est_cost_eur":       req.EstimatedCostEur,
 				"est_solar_kwh":      req.EstSolarKwh,
 				"est_grid_kwh":       req.EstGridKwh,

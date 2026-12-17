@@ -81,6 +81,7 @@ export default function App() {
   const [bmsLoading, setBmsLoading] = useState(false)
   const [bmsErr, setBmsErr] = useState<string | null>(null)
   const [bmsTripInput, setBmsTripInput] = useState('')
+  const [bmsTargetSoc, setBmsTargetSoc] = useState(100)
   const [bmsSentrySim, setBmsSentrySim] = useState<'auto' | 'on' | 'off'>('auto')
   const [bmsDrivingSim, setBmsDrivingSim] = useState<'auto' | 'parked'>('auto')
   const [bmsBusy, setBmsBusy] = useState(false)
@@ -91,11 +92,11 @@ export default function App() {
     window.setTimeout(() => setBmsToast(null), 3500)
   }
 
-  const loadBms = async (trip?: string, sentry = bmsSentrySim, driving = bmsDrivingSim) => {
+  const loadBms = async (trip?: string, sentry = bmsSentrySim, driving = bmsDrivingSim, targetSoc = bmsTargetSoc) => {
     setBmsLoading(true)
     setBmsErr(null)
     try {
-      const res = await api.calibration(carId, trip, sentry, driving)
+      const res = await api.calibration(carId, trip, sentry, driving, targetSoc)
       setBmsData(res)
       if (trip === undefined) {
         if (res.config.trip_target_iso) {
@@ -122,10 +123,10 @@ export default function App() {
     }
     if (!bmsActive) return
     const timer = window.setInterval(() => {
-      void loadBms(bmsTripInput, bmsSentrySim, bmsDrivingSim)
+      void loadBms(bmsTripInput, bmsSentrySim, bmsDrivingSim, bmsTargetSoc)
     }, 30000)
     return () => window.clearInterval(timer)
-  }, [bmsActive, carId, bmsTripInput, bmsSentrySim, bmsDrivingSim])
+  }, [bmsActive, carId, bmsTripInput, bmsSentrySim, bmsDrivingSim, bmsTargetSoc])
 
   const handleSaveBmsConfig = async (cfg: BmsConfig) => {
     setBmsBusy(true)
@@ -155,6 +156,7 @@ export default function App() {
               solar_start_iso: manualTimes.solar ? new Date(manualTimes.solar).toISOString() : bmsData.proposal.solar_start_iso,
               boost_start_iso: manualTimes.boost ? new Date(manualTimes.boost).toISOString() : bmsData.proposal.boost_start_iso,
               target_end_iso: manualTimes.end ? new Date(manualTimes.end).toISOString() : bmsData.proposal.target_end_iso,
+              target_soc: bmsTargetSoc,
               estimated_cost_eur: bmsData.proposal.est_cost_eur,
               est_solar_kwh: bmsData.proposal.est_solar_kwh,
               est_grid_kwh: bmsData.proposal.est_grid_kwh,
@@ -167,6 +169,7 @@ export default function App() {
               solar_start_iso: bmsData.proposal.solar_start_iso,
               boost_start_iso: bmsData.proposal.boost_start_iso,
               target_end_iso: bmsData.proposal.target_end_iso,
+              target_soc: bmsTargetSoc,
               estimated_cost_eur: bmsData.proposal.est_cost_eur,
               est_solar_kwh: bmsData.proposal.est_solar_kwh,
               est_grid_kwh: bmsData.proposal.est_grid_kwh,
@@ -431,10 +434,15 @@ export default function App() {
               loading: bmsLoading,
               err: bmsErr,
               tripInput: bmsTripInput,
+              targetSoc: bmsTargetSoc,
               busy: bmsBusy,
               toast: bmsToast,
               onTripInputChange: setBmsTripInput,
-              onRecalc: (trip) => void loadBms(trip),
+              onTargetSocChange: (soc) => {
+                setBmsTargetSoc(soc)
+                void loadBms(bmsTripInput, bmsSentrySim, bmsDrivingSim, soc)
+              },
+              onRecalc: (trip) => void loadBms(trip, bmsSentrySim, bmsDrivingSim, bmsTargetSoc),
               onOpenPane: (tab) => {
                 setDetailId(null)
                 setShowTrip(false)

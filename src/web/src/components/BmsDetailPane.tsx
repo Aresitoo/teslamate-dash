@@ -783,7 +783,12 @@ export default function BmsDetailPane({
 
         {tab === 'manual' && (
           <div style={{ padding: 14, borderRadius: 12, background: 'var(--card)', border: '1px solid var(--border)', display: 'flex', flexDirection: 'column', gap: 12 }}>
-            <div style={{ fontSize: 12, fontWeight: 700, color: 'var(--text-strong)' }}>Custom V2C Schedule</div>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+              <span style={{ fontSize: 12, fontWeight: 700, color: 'var(--text-strong)' }}>Custom V2C Schedule</span>
+              <span style={{ fontSize: 10.5, fontWeight: 700, color: '#34d399', background: '#10b98118', border: '1px solid #10b98144', borderRadius: 99, padding: '2px 8px' }}>
+                Target: {data.proposal.target_soc || 100}%
+              </span>
+            </div>
             <div>
               <div style={{ fontSize: 11, color: 'var(--muted)', marginBottom: 4 }}>1. Start FV + Min (Solar + {data.config.fv_min_base_watts}W base)</div>
               <CustomDateTimeSelect value={manualSolar} onChange={setManualSolar} placeholder="Pick solar start day" />

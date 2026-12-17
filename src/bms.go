@@ -183,6 +183,7 @@ type BmsProposal struct {
 	SolarStartISO     string   `json:"solar_start_iso"`
 	BoostStartISO     string   `json:"boost_start_iso"`
 	TargetEndISO      string   `json:"target_end_iso"`
+	TargetSoC         int      `json:"target_soc"`
 	StartSoCEstimate  float64  `json:"start_soc_estimate"`
 	DrainKwhNeeded    float64  `json:"drain_kwh_needed"`
 	DrainKmNeeded     float64  `json:"drain_km_needed"`
@@ -205,6 +206,7 @@ type BmsScheduleState struct {
 	SolarStartISO    string   `json:"solar_start_iso"`
 	BoostStartISO    string   `json:"boost_start_iso"`
 	TargetEndISO     string   `json:"target_end_iso"`
+	TargetSoC        int      `json:"target_soc,omitempty"`
 	EstimatedCostEur *float64 `json:"estimated_cost_eur,omitempty"`
 	Paused           bool     `json:"paused"`
 	UpdatedAt        string   `json:"updated_at"`
@@ -417,7 +419,10 @@ func parseTripTarget(raw string, loc *time.Location) (time.Time, bool) {
 	return time.Time{}, false
 }
 
-func buildBmsCalibration(facts BmsDbFacts, cfg BmsConfig, solar SolarData, sched BmsScheduleState, learnerFile BmsLearnerFile, learnerDb BmsLearnerDbStats, tripOverride string, sentryParam string, drivingParam string) BmsCalibrationResponse {
+func buildBmsCalibration(facts BmsDbFacts, cfg BmsConfig, solar SolarData, sched BmsScheduleState, learnerFile BmsLearnerFile, learnerDb BmsLearnerDbStats, tripOverride string, sentryParam string, drivingParam string, targetSoC int) BmsCalibrationResponse {
+	if targetSoC < 50 || targetSoC > 100 {
+		targetSoC = 100
+	}
 	loc := madridLoc()
 	now := time.Now().In(loc)
 
@@ -633,8 +638,8 @@ func buildBmsCalibration(facts BmsDbFacts, cfg BmsConfig, solar SolarData, sched
 		}
 	}
 
-	// Only include drain-to-deep-target if a deep calibration is due
-	needDeepDrain := isDeepDue
+	// Only include drain-to-deep-target if a deep 100% calibration is due
+	needDeepDrain := isDeepDue && targetSoC >= 100
 	startSoC := float64(facts.CurrentSoC)
 	if needDeepDrain && float64(cfg.DeepSocTarget) < startSoC {
 		startSoC = float64(cfg.DeepSocTarget)
@@ -643,14 +648,17 @@ func buildBmsCalibration(facts BmsDbFacts, cfg BmsConfig, solar SolarData, sched
 	drainKm := (drainKwh * 1000.0) / whPerKm
 	drainClimateH := drainKwh / 2.8 // ~2.8 kW parked climate/camp mode
 
-	// Compute energy required for startSoC -> 100%
-	battKwhNeeded := ((100.0 - startSoC) / 100.0) * packKwh
+	// Compute energy required for startSoC -> targetSoC
+	battKwhNeeded := math.Max(0, (float64(targetSoC)-startSoC)/100.0*packKwh)
 	wallKwhNeeded := battKwhNeeded / acEff
 
-	// Finish using learned balancing buffer (clamped 15..45m) before targetTime
-	balMins := 30.0
-	if cfg.UseLearnedProfile && learnerDb.BalancingMins >= 15 && learnerDb.BalancingMins <= 45 {
-		balMins = learnerDb.BalancingMins
+	// Finish using learned balancing buffer (only needed for 100% LFP calibration)
+	balMins := 0.0
+	if targetSoC >= 100 {
+		balMins = 30.0
+		if cfg.UseLearnedProfile && learnerDb.BalancingMins >= 15 && learnerDb.BalancingMins <= 45 {
+			balMins = learnerDb.BalancingMins
+		}
 	}
 	chargeEnd := targetTime.Add(-time.Duration(math.Round(balMins)) * time.Minute)
 	if chargeEnd.Before(now.Add(1 * time.Hour)) {
@@ -728,16 +736,18 @@ func buildBmsCalibration(facts BmsDbFacts, cfg BmsConfig, solar SolarData, sched
 	}
 
 	idleWarn := ""
-	if idleH > cfg.MaxIdleHoursAt100 {
+	if targetSoC >= 100 && idleH > cfg.MaxIdleHoursAt100 {
 		idleWarn = fmt.Sprintf("Finishes %.1fh before departure (target <= %.1fh to avoid sitting at 100%%).", idleH, cfg.MaxIdleHoursAt100)
 	}
 
 	title := "Monthly 100% Calibration Window"
-	if needDeepDrain {
+	if targetSoC < 100 {
+		title = fmt.Sprintf("Best %d%% Charge Window", targetSoC)
+	} else if needDeepDrain {
 		title = "Quarterly Deep BMS Calibration"
 	}
 	if hasTrip {
-		title = fmt.Sprintf("Trip Plan: 100%% by %s", targetTime.Format("Mon 15:04"))
+		title = fmt.Sprintf("Trip Plan: %d%% by %s", targetSoC, targetTime.Format("Mon 15:04"))
 	}
 
 	var advice []string
@@ -753,7 +763,11 @@ func buildBmsCalibration(facts BmsDbFacts, cfg BmsConfig, solar SolarData, sched
 		advice = append(advice, fmt.Sprintf("%d. Start FV + Min on %s to use ~%.1f kWh of solar (%.1f kWh forecast).", stepNum, solarStart.Format("Mon 15:04"), estSolarKwh, solarForecast.Kwh))
 		stepNum++
 	}
-	advice = append(advice, fmt.Sprintf("%d. Switch to Boost at %s (%.1f kW quiet headroom) to reach 100%% by %s.", stepNum, boostStart.Format("Mon 15:04"), effectiveGridKw, chargeEnd.Format("Mon 15:04")))
+	if battKwhNeeded <= 0.2 {
+		advice = []string{fmt.Sprintf("Car is already at %d%% (target %d%%). No charging needed.", facts.CurrentSoC, targetSoC)}
+	} else {
+		advice = append(advice, fmt.Sprintf("%d. Switch to Boost at %s (%.1f kW quiet headroom) to reach %d%% by %s.", stepNum, boostStart.Format("Mon 15:04"), effectiveGridKw, targetSoC, chargeEnd.Format("Mon 15:04")))
+	}
 
 	// Compute planned SoC trajectory (drain to DeepSocTarget -> charge to 100% -> post-trip use)
 	planSoC := float64(facts.CurrentSoC)
@@ -769,9 +783,9 @@ func buildBmsCalibration(facts BmsDbFacts, cfg BmsConfig, solar SolarData, sched
 			}
 		} else if d.Date == solarDateStr && d.Date != targetDateStr {
 			addedPct := ((estSolarKwh + gridBaseSolarKwh) * acEff / packKwh) * 100.0
-			planSoC = math.Min(95.0, startSoC+addedPct)
+			planSoC = math.Min(float64(targetSoC), startSoC+addedPct)
 		} else if d.Date == targetDateStr {
-			planSoC = 100.0
+			planSoC = math.Max(planSoC, float64(targetSoC))
 		} else {
 			planSoC = math.Max(10.0, planSoC-drivePct)
 		}
@@ -814,6 +828,7 @@ func buildBmsCalibration(facts BmsDbFacts, cfg BmsConfig, solar SolarData, sched
 			SolarStartISO:     solarStart.Format(time.RFC3339),
 			BoostStartISO:     boostStart.Format(time.RFC3339),
 			TargetEndISO:      chargeEnd.Format(time.RFC3339),
+			TargetSoC:         targetSoC,
 			StartSoCEstimate:  startSoC,
 			DrainKwhNeeded:    math.Round(drainKwh*10) / 10,
 			DrainKmNeeded:     math.Round(drainKm),
