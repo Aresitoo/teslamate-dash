@@ -158,8 +158,8 @@ export function BmsCalibrationPanel({
             </button>
           )}
         </div>
-        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(5, 1fr)', gap: 5 }}>
-          {[60, 70, 80, 90, 100].map((pct) => {
+        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(6, 1fr)', gap: 4 }}>
+          {[50, 60, 70, 80, 90, 100].map((pct) => {
             const active = targetSoc === pct
             return (
               <button
