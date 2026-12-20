@@ -676,7 +676,11 @@ func buildBmsCalibration(facts BmsDbFacts, cfg BmsConfig, solar SolarData, sched
 		}
 		days[bestIdx].Recommended = true
 		dDate, _ := time.ParseInLocation("2006-01-02", days[bestIdx].Date, loc)
-		targetTime = time.Date(dDate.Year(), dDate.Month(), dDate.Day(), 11, 30, 0, 0, loc)
+		endHour, endMin := 11, 30
+		if targetSoC < 100 && dDate.Weekday() != time.Saturday && dDate.Weekday() != time.Sunday && !isSpanishHoliday(dDate) && days[bestIdx].SolcastKwh < 9.5 {
+			endHour, endMin = 8, 0
+		}
+		targetTime = time.Date(dDate.Year(), dDate.Month(), dDate.Day(), endHour, endMin, 0, 0, loc)
 	} else {
 		tDate := targetTime.Format("2006-01-02")
 		for i := range days {
@@ -911,7 +915,7 @@ func buildBmsCalibration(facts BmsDbFacts, cfg BmsConfig, solar SolarData, sched
 		}
 		if remainingGridKwh <= 0.2 {
 			if solarDaysUsed > 1 {
-				advice = append(advice, fmt.Sprintf("%d. Pauses at 17:30 sunset and resumes 10:30 next morning (no overnight grid drain) until %d%% around %s.", stepNum, targetSoC, chargeEnd.Format("Mon 15:04")))
+				advice = append(advice, fmt.Sprintf("%d. Pauses/resumes dynamically via live Shelly PV (>800W on / <400W off, no overnight drain) until %d%% around %s.", stepNum, targetSoC, chargeEnd.Format("Mon 15:04")))
 			} else {
 				advice = append(advice, fmt.Sprintf("%d. No overnight Boost needed. FV + Min finishes at %d%% around %s (uses cheapest P3 grid if sun falls short).", stepNum, targetSoC, chargeEnd.Format("Mon 15:04")))
 			}
