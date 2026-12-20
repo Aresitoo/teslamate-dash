@@ -421,6 +421,23 @@ func parseTripTarget(raw string, loc *time.Location) (time.Time, bool) {
 
 // estDailySolarSurplus estimates net PV kWh available to the car across 10:00..16:00
 // after subtracting the learned daytime house load (laundry, dryer, cooking, boiler).
+func isSpanishHoliday(t time.Time) bool {
+	md := t.Format("01-02")
+	switch md {
+	case "01-01", "01-06", "05-01", "08-15", "10-12", "11-01", "12-06", "12-08", "12-25":
+		return true
+	}
+	return false
+}
+
+func daytimeGridRate(t time.Time, tariff SolarTariff) float64 {
+	if t.Weekday() == time.Saturday || t.Weekday() == time.Sunday || isSpanishHoliday(t) {
+		return tariff.P3Valley
+	}
+	// 10:30-14:00 (3.5h) is P1, 14:00-17:30 (3.5h) is P2
+	return 0.5*tariff.P1Peak + 0.5*tariff.P2Flat
+}
+
 func estDailySolarSurplus(f SolarDayForecast, hourlyBaseKw []float64, useLearned bool) (surplusKwh float64, daytimeHouseKwh float64) {
 	pv := f.PeakHoursKwh
 	if pv <= 0 {
@@ -637,8 +654,9 @@ func buildBmsCalibration(facts BmsDbFacts, cfg BmsConfig, solar SolarData, sched
 			// Prefer days after SoC naturally approaches DeepSocTarget, with weekend P3 valley + good Solcast
 			prevSoC := days[i-1].ProjectedEndSoC
 			socPenalty := math.Abs(prevSoC - float64(cfg.DeepSocTarget))
+			dTime, _ := time.ParseInLocation("2006-01-02", d.Date, loc)
 			score := 0.0
-			if d.IsWeekend {
+			if d.IsWeekend || isSpanishHoliday(dTime) {
 				score += 35.0
 			}
 			score += d.SolcastKwh * 1.4
@@ -647,6 +665,10 @@ func buildBmsCalibration(facts BmsDbFacts, cfg BmsConfig, solar SolarData, sched
 			}
 			score += math.Min(30.0, driveKm*0.6)
 			score -= socPenalty * 0.9
+			// In Normal (driving) mode, avoid letting a partial charge wait if SoC drops below 20%
+			if targetSoC < 100 && drivingMode != "parked" && prevSoC < 20.0 {
+				score -= 120.0 + (20.0-prevSoC)*5.0
+			}
 			if score > bestScore {
 				bestScore = score
 				bestIdx = i
@@ -829,12 +851,16 @@ func buildBmsCalibration(facts BmsDbFacts, cfg BmsConfig, solar SolarData, sched
 	}
 
 	totalGridKwh := gridBaseSolarKwh + remainingGridKwh
-	// Weekend P3 vs weekday P3/P2 blend
-	gridRate := tariff.P3Valley
-	if chargeEnd.Weekday() != time.Saturday && chargeEnd.Weekday() != time.Sunday {
-		gridRate = (tariff.P3Valley*0.75 + tariff.P2Flat*0.25)
+	// Real P1/P2/P3 pricing (weekends + Spanish national holidays are all-day P3)
+	boostRate := tariff.P3Valley
+	if chargeEnd.Weekday() != time.Saturday && chargeEnd.Weekday() != time.Sunday && !isSpanishHoliday(chargeEnd) {
+		boostRate = tariff.P3Valley*0.75 + tariff.P2Flat*0.25
 	}
-	estCost := totalGridKwh * gridRate
+	solarBaseRate := daytimeGridRate(solarStart, tariff)
+	if solarDaysUsed > 1 {
+		solarBaseRate = 0.5*daytimeGridRate(solarStart, tariff) + 0.5*daytimeGridRate(chargeEnd, tariff)
+	}
+	estCost := gridBaseSolarKwh*solarBaseRate + remainingGridKwh*boostRate
 	totalHours := chargeEnd.Sub(solarStart).Hours()
 	if totalHours < 0 {
 		totalHours = wallKwhNeeded / effectiveGridKw
@@ -884,7 +910,11 @@ func buildBmsCalibration(facts BmsDbFacts, cfg BmsConfig, solar SolarData, sched
 			stepNum++
 		}
 		if remainingGridKwh <= 0.2 {
-			advice = append(advice, fmt.Sprintf("%d. No overnight Boost needed. FV + Min finishes at %d%% around %s (uses cheapest P3 grid if sun falls short).", stepNum, targetSoC, chargeEnd.Format("Mon 15:04")))
+			if solarDaysUsed > 1 {
+				advice = append(advice, fmt.Sprintf("%d. Pauses at 17:30 sunset and resumes 10:30 next morning (no overnight grid drain) until %d%% around %s.", stepNum, targetSoC, chargeEnd.Format("Mon 15:04")))
+			} else {
+				advice = append(advice, fmt.Sprintf("%d. No overnight Boost needed. FV + Min finishes at %d%% around %s (uses cheapest P3 grid if sun falls short).", stepNum, targetSoC, chargeEnd.Format("Mon 15:04")))
+			}
 		} else {
 			advice = append(advice, fmt.Sprintf("%d. Switch to Boost at %s (%.1f kW quiet headroom) for the remaining %.1f kWh to reach %d%% by %s.", stepNum, boostStart.Format("Mon 15:04"), effectiveGridKw, remainingGridKwh, targetSoC, chargeEnd.Format("Mon 15:04")))
 		}
@@ -902,9 +932,14 @@ func buildBmsCalibration(facts BmsDbFacts, cfg BmsConfig, solar SolarData, sched
 			if i+1 < len(days) && days[i+1].Date == solarDateStr {
 				planSoC = startSoC
 			}
-		} else if d.Date == solarDateStr && d.Date != targetDateStr {
-			addedPct := ((estSolarKwh + gridBaseSolarKwh) * acEff / packKwh) * 100.0
-			planSoC = math.Min(float64(targetSoC), startSoC+addedPct)
+		} else if d.Date >= solarDateStr && d.Date < targetDateStr {
+			if solarDaysUsed > 1 && targetSoC < 100 {
+				stepPct := (float64(targetSoC) - startSoC) / float64(solarDaysUsed)
+				planSoC = math.Min(float64(targetSoC), planSoC+math.Max(0, stepPct))
+			} else {
+				addedPct := ((estSolarKwh + gridBaseSolarKwh) * acEff / packKwh) * 100.0
+				planSoC = math.Min(float64(targetSoC), startSoC+addedPct)
+			}
 		} else if d.Date == targetDateStr {
 			planSoC = math.Max(planSoC, float64(targetSoC))
 		} else {

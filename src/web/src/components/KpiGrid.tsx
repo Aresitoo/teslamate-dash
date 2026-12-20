@@ -24,6 +24,8 @@ type Props = {
     err: string | null
     tripInput: string
     targetSoc: number
+    drivingSim: 'auto' | 'parked'
+    onDrivingSimChange: (d: 'auto' | 'parked') => void
     busy: boolean
     toast: string | null
     onTripInputChange: (val: string) => void

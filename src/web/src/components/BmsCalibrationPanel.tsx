@@ -14,6 +14,8 @@ export function BmsCalibrationPanel({
   err,
   tripInput,
   targetSoc,
+  drivingSim,
+  onDrivingSimChange,
   busy,
   toast,
   onTripInputChange,
@@ -27,6 +29,8 @@ export function BmsCalibrationPanel({
   err: string | null
   tripInput: string
   targetSoc: number
+  drivingSim: 'auto' | 'parked'
+  onDrivingSimChange: (d: 'auto' | 'parked') => void
   busy: boolean
   toast: string | null
   onTripInputChange: (val: string) => void
@@ -178,6 +182,30 @@ export function BmsCalibrationPanel({
                 }}
               >
                 {pct}%
+              </button>
+            )
+          })}
+        </div>
+        <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 5 }}>
+          {(['auto', 'parked'] as const).map((mode) => {
+            const active = drivingSim === mode
+            return (
+              <button
+                key={mode}
+                type="button"
+                onClick={() => onDrivingSimChange(mode)}
+                style={{
+                  padding: '4px 6px',
+                  fontSize: 10.5,
+                  fontWeight: active ? 700 : 500,
+                  borderRadius: 7,
+                  border: active ? '1px solid #3b82f688' : '1px solid var(--border)',
+                  background: active ? '#3b82f622' : 'var(--card-2)',
+                  color: active ? '#93c5fd' : 'var(--muted-2)',
+                  cursor: 'pointer',
+                }}
+              >
+                {mode === 'auto' ? 'Normal (driving)' : 'Parked (no rush)'}
               </button>
             )
           })}

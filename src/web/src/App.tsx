@@ -435,6 +435,11 @@ export default function App() {
               err: bmsErr,
               tripInput: bmsTripInput,
               targetSoc: bmsTargetSoc,
+              drivingSim: bmsDrivingSim,
+              onDrivingSimChange: (d) => {
+                setBmsDrivingSim(d)
+                void loadBms(bmsTripInput, bmsSentrySim, d, bmsTargetSoc)
+              },
               busy: bmsBusy,
               toast: bmsToast,
               onTripInputChange: setBmsTripInput,
