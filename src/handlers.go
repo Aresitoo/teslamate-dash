@@ -232,18 +232,12 @@ func registerAPI(mux *http.ServeMux, s Store, cfg Config) {
 			return
 		}
 		sched.UpdatedAt = nowStr
-		ok, whErr := sendHAWebhook(cfg.HAWebhookURL, map[string]any{
-			"action":          req.Action,
-			"solar_start_iso": sched.SolarStartISO,
-			"boost_start_iso": sched.BoostStartISO,
-			"target_end_iso":  sched.TargetEndISO,
-			"target_soc":      sched.TargetSoC,
-			"paused":          sched.Paused,
-		})
-		sched.LastWebhookOK = ok
-		sched.LastWebhookErr = whErr
+		if err := saveJSONAtomic(econFilePath("bms_schedule.json"), sched); err != nil {
+			respond(w, nil, err)
+			return
+		}
 		if req.Action == "accept" || req.Action == "manual" {
-			_ = saveJSONAtomic(econFilePath("bms_last_plan.json"), map[string]any{
+			if err := saveJSONAtomic(econFilePath("bms_last_plan.json"), map[string]any{
 				"saved_at":           nowStr,
 				"mode":               req.Action,
 				"title":              req.Title,
@@ -256,12 +250,24 @@ func registerAPI(mux *http.ServeMux, s Store, cfg Config) {
 				"est_grid_kwh":       req.EstGridKwh,
 				"est_duration_hours": req.EstDurationHours,
 				"cold_buffer_pct":    req.ColdBufferPct,
-			})
+			}); err != nil {
+				respond(w, nil, err)
+				return
+			}
+		} else if req.Action == "cancel" || req.Action == "restore" {
+			_ = os.Remove(econFilePath("bms_last_plan.json"))
 		}
-		if err := saveJSONAtomic(econFilePath("bms_schedule.json"), sched); err != nil {
-			respond(w, nil, err)
-			return
-		}
+		ok, whErr := sendHAWebhook(cfg.HAWebhookURL, map[string]any{
+			"action":          req.Action,
+			"solar_start_iso": sched.SolarStartISO,
+			"boost_start_iso": sched.BoostStartISO,
+			"target_end_iso":  sched.TargetEndISO,
+			"target_soc":      sched.TargetSoC,
+			"paused":          sched.Paused,
+		})
+		sched.LastWebhookOK = ok
+		sched.LastWebhookErr = whErr
+		_ = saveJSONAtomic(econFilePath("bms_schedule.json"), sched)
 		respond(w, sched, nil)
 	})
 

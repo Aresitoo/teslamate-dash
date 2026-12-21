@@ -279,7 +279,7 @@ export default function DetailPanel({ id, units, economics, onClose, onPrev, onN
                   <StatCard label={loc('energy')} value={d.kWh} unit="kWh" />
                   <StatCard label={loc('averageSpeed')} value={spd(d.avgKmh ?? 0)} unit={speedUnit} />
                   <StatCard label={loc('topSpeed')} value={spd(d.maxKmh ?? 0)} unit={speedUnit} />
-                  <StatCard label={loc('efficiency')} value={Math.round((d.effWhKm ?? 0) * effFactor)} unit={`Wh/${units}`} />
+                  <StatCard label={loc('efficiency')} value={d.effWhKm != null ? Math.round(d.effWhKm * effFactor) : '—'} unit={d.effWhKm != null ? `Wh/${units}` : ''} />
                   {(() => {
                     const fleetRate = economics?.lifetime_charging_cost_eur && economics?.lifetime_energy_added_kwh && economics.lifetime_energy_added_kwh > 0
                       ? economics.lifetime_charging_cost_eur / economics.lifetime_energy_added_kwh
@@ -335,7 +335,7 @@ export default function DetailPanel({ id, units, economics, onClose, onPrev, onN
                         sub={
                           d.powerMinKw != null ? (
                             <span style={{ color: '#3ecf8e' }}>
-                              Regen {d.powerMinKw} kW
+                              Regen {Math.abs(d.powerMinKw)} kW
                             </span>
                           ) : undefined
                         }

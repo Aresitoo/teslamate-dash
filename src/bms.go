@@ -715,6 +715,9 @@ func buildBmsCalibration(facts BmsDbFacts, cfg BmsConfig, solar SolarData, sched
 	chargeEnd := targetTime.Add(-time.Duration(math.Round(balMins)) * time.Minute)
 	if chargeEnd.Before(now.Add(1 * time.Hour)) {
 		chargeEnd = now.Add(time.Duration(math.Ceil(wallKwhNeeded/effectiveGridKw)) * time.Hour)
+		if targetTime.Before(chargeEnd) {
+			targetTime = chargeEnd
+		}
 	}
 
 	fvMinBaseKw := math.Max(0.6, cfg.FvMinBaseWatts/1000.0)
@@ -753,6 +756,9 @@ func buildBmsCalibration(facts BmsDbFacts, cfg BmsConfig, solar SolarData, sched
 			avgKw := fvMinBaseKw + (estSolarKwh / 5.5)
 			durH := math.Max(1.0, math.Min(7.0, wallKwhNeeded/avgKw))
 			chargeEnd = solarStart.Add(time.Duration(math.Round(durH*60)) * time.Minute)
+			if chargeEnd.After(tSunset) {
+				chargeEnd = tSunset
+			}
 			targetTime = chargeEnd
 			boostStart = chargeEnd
 		} else {
@@ -780,7 +786,11 @@ func buildBmsCalibration(facts BmsDbFacts, cfg BmsConfig, solar SolarData, sched
 				if surp <= 0.3 && offset > 0 {
 					continue
 				}
-				useSol := math.Min(remNeed, surp)
+				availSurp := surp
+				if dStart.Before(now) {
+					availSurp = surp * math.Max(0, math.Min(1.0, dSunset.Sub(now).Hours()/7.0))
+				}
+				useSol := math.Min(remNeed, availSurp)
 				winH := dSunset.Sub(dStart).Hours()
 				if dStart.Before(now) {
 					winH = math.Max(0, dSunset.Sub(now).Hours())
@@ -917,7 +927,7 @@ func buildBmsCalibration(facts BmsDbFacts, cfg BmsConfig, solar SolarData, sched
 			if solarDaysUsed > 1 {
 				advice = append(advice, fmt.Sprintf("%d. Pauses/resumes dynamically via live Shelly PV (>800W on / <400W off, no overnight drain) until %d%% around %s.", stepNum, targetSoC, chargeEnd.Format("Mon 15:04")))
 			} else {
-				advice = append(advice, fmt.Sprintf("%d. No overnight Boost needed. FV + Min finishes at %d%% around %s (uses cheapest P3 grid if sun falls short).", stepNum, targetSoC, chargeEnd.Format("Mon 15:04")))
+				advice = append(advice, fmt.Sprintf("%d. No overnight Boost needed. FV + Min finishes at %d%% around %s (tops up from grid if sun falls short).", stepNum, targetSoC, chargeEnd.Format("Mon 15:04")))
 			}
 		} else {
 			advice = append(advice, fmt.Sprintf("%d. Switch to Boost at %s (%.1f kW quiet headroom) for the remaining %.1f kWh to reach %d%% by %s.", stepNum, boostStart.Format("Mon 15:04"), effectiveGridKw, remainingGridKwh, targetSoC, chargeEnd.Format("Mon 15:04")))
