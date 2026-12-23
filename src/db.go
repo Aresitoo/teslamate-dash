@@ -625,6 +625,41 @@ WHERE ch.charging_process_id = $1 AND ch.charger_power > 0`
 			det.RatePerKwh = &rate
 		}
 	}
+	if det.CostState == "active" {
+		const qLive = `
+		SELECT COALESCE(min(battery_level), 0)::int,
+		       COALESCE(max(battery_level), 0)::int,
+		       COALESCE(EXTRACT(EPOCH FROM (max(date) - min(date))) / 60.0, 0)::int,
+		       COALESCE(max(charge_energy_added), 0)::float8,
+		       COALESCE(GREATEST(0, max(rated_battery_range_km) - min(rated_battery_range_km)), 0)::float8,
+		       avg(outside_temp)::float8
+		FROM charges
+		WHERE charging_process_id = $1 AND battery_level IS NOT NULL`
+		var sSoc, eSoc, dMin int
+		var addedKwh, rngKm float64
+		var outTemp *float64
+		if err := d.pool.QueryRow(ctx, qLive, cpID).Scan(&sSoc, &eSoc, &dMin, &addedKwh, &rngKm, &outTemp); err == nil {
+			if det.SocStart == 0 && sSoc > 0 {
+				det.SocStart = sSoc
+			}
+			if det.SocEnd == 0 && eSoc > 0 {
+				det.SocEnd = eSoc
+			}
+			if det.DurMin == 0 && dMin > 0 {
+				det.DurMin = dMin
+			}
+			if det.KWh == 0 && addedKwh > 0 {
+				det.KWh = math.Round(addedKwh*10) / 10
+				det.Right = fmtEnergy(addedKwh)
+			}
+			if det.RangeAddedKm == 0 && rngKm > 0 {
+				det.RangeAddedKm = math.Round(rngKm)
+			}
+			if det.OutsideTemp == nil && outTemp != nil {
+				det.OutsideTemp = outTemp
+			}
+		}
+	}
 	return nil
 }
 

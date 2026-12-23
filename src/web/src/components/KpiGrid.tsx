@@ -1007,11 +1007,12 @@ export default function KpiGrid({ summary, lifetimeSummary, economics, units, la
   const totalSaved = Math.max(0, lifeGasCost - lifeCost)
   const recoupedPct = vehicleNetPrice > 0 ? (totalSaved / vehicleNetPrice) * 100 : 0
 
-  // Staleness check: flagged if using fallback, missing timestamp, or price is >24h old
+  // Staleness check: flagged if using fallback, missing timestamp, or updater hasn't run in >24h
+  const econSyncTs = economics?.generated_at || economics?.fuel_price_updated_at
   const isStale = economics
     ? economics.price_source === 'fallback' ||
-      !economics.fuel_price_updated_at ||
-      Date.now() - new Date(economics.fuel_price_updated_at).getTime() > 24 * 3600 * 1000
+      !econSyncTs ||
+      Date.now() - new Date(econSyncTs).getTime() > 24 * 3600 * 1000
     : false
 
   const cards = [

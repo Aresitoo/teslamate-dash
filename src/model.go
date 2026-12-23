@@ -195,7 +195,7 @@ func fmtDuration(min int) string {
 }
 
 func fmtDriveSub(durationMin int, speedMax float64, units string) string {
-	return fmt.Sprintf("%s · ↯ %.0f %s", fmtDuration(durationMin), convKm(speedMax, units), speedUnit(units))
+	return fmt.Sprintf("%s · ↯ %.0f\u00a0%s", fmtDuration(durationMin), convKm(speedMax, units), speedUnit(units))
 }
 
 func fmtChargeSub(socStart, socEnd, durationMin int) string {
