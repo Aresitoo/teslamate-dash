@@ -249,7 +249,9 @@ export function BmsCalibrationPanel({
             </div>
           </div>
           <div style={{ fontSize: 10.5, color: 'var(--muted-2)', background: 'var(--card-2)', padding: '7px 9px', borderRadius: 8, marginBottom: 10 }}>
-            FV+Min: {fmtShortDT(data.schedule.solar_start_iso)} → Boost: {fmtShortDT(data.schedule.boost_start_iso)} → End: {fmtShortDT(data.schedule.target_end_iso)}
+            {data.schedule.boost_start_iso && data.schedule.target_end_iso && Math.abs(new Date(data.schedule.boost_start_iso).getTime() - new Date(data.schedule.target_end_iso).getTime()) < 60000
+              ? `FV+Min (no Boost): ${fmtShortDT(data.schedule.solar_start_iso)} · Deadline: ${fmtShortDT(data.schedule.target_end_iso)}`
+              : `FV+Min: ${fmtShortDT(data.schedule.solar_start_iso)} → Boost: ${fmtShortDT(data.schedule.boost_start_iso)} → End: ${fmtShortDT(data.schedule.target_end_iso)}`}
           </div>
           <div style={{ display: 'flex', gap: 8 }}>
             <button
