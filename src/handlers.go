@@ -227,10 +227,16 @@ func registerAPI(mux *http.ServeMux, s Store, cfg Config) {
 		case "cancel", "restore":
 			sched.Status = "idle"
 			sched.Paused = false
+			sched.SolarStartISO = ""
+			sched.BoostStartISO = ""
+			sched.TargetEndISO = ""
+			sched.TargetSoC = 0
+			sched.EstimatedCostEur = nil
 		default:
 			writeJSON(w, http.StatusBadRequest, map[string]string{"error": "invalid action"})
 			return
 		}
+		prevSched := loadBmsSchedule()
 		sched.UpdatedAt = nowStr
 		if err := saveJSONAtomic(econFilePath("bms_schedule.json"), sched); err != nil {
 			respond(w, nil, err)
@@ -265,6 +271,10 @@ func registerAPI(mux *http.ServeMux, s Store, cfg Config) {
 			"target_soc":      sched.TargetSoC,
 			"paused":          sched.Paused,
 		})
+		if !ok && (req.Action == "pause" || req.Action == "resume") {
+			sched.Status = prevSched.Status
+			sched.Paused = prevSched.Paused
+		}
 		sched.LastWebhookOK = ok
 		sched.LastWebhookErr = whErr
 		_ = saveJSONAtomic(econFilePath("bms_schedule.json"), sched)

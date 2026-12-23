@@ -738,7 +738,12 @@ func buildBmsCalibration(facts BmsDbFacts, cfg BmsConfig, solar SolarData, sched
 		tSurplus, tHouse := estDailySolarSurplus(tFc, learnerFile.HourlyBaseKw, cfg.UseLearnedProfile)
 		tStart := time.Date(targetTime.Year(), targetTime.Month(), targetTime.Day(), 10, 30, 0, 0, loc)
 		tSunset := time.Date(targetTime.Year(), targetTime.Month(), targetTime.Day(), 17, 30, 0, 0, loc)
-		singleDayCap := tSurplus + 7.0*fvMinBaseKw
+		remDayH := 7.0
+		if tStart.Before(now) {
+			remDayH = math.Max(0, tSunset.Sub(now).Hours())
+			tSurplus = tSurplus * math.Min(1.0, remDayH/7.0)
+		}
+		singleDayCap := tSurplus + remDayH*fvMinBaseKw
 
 		if !hasTrip && tSunset.After(now) && wallKwhNeeded <= singleDayCap {
 			sameDaySolarOnly = true
@@ -784,7 +789,7 @@ func buildBmsCalibration(facts BmsDbFacts, cfg BmsConfig, solar SolarData, sched
 					sunset = dSunset
 				}
 				if surp <= 0.3 && offset > 0 {
-					continue
+					break
 				}
 				availSurp := surp
 				if dStart.Before(now) {
@@ -1074,7 +1079,11 @@ func buildBmsLive(facts BmsDbFacts, cfg BmsConfig, solar SolarData, sched BmsSch
 		effPct = learnerDb.HighAmpEffPct
 	}
 	acEff := math.Max(0.75, math.Min(0.98, effPct/100.0))
-	remBattKwh := math.Max(0, (100.0-float64(sess.CurrentSoC))/100.0*packKwh)
+	targetSoC := 100.0
+	if sched.Status != "idle" && sched.TargetSoC >= 50 && sched.TargetSoC <= 100 {
+		targetSoC = float64(sched.TargetSoC)
+	}
+	remBattKwh := math.Max(0, (targetSoC-float64(sess.CurrentSoC))/100.0*packKwh)
 	remWallKwh := remBattKwh / acEff
 	out.RemainingKwh = math.Round(remWallKwh*10) / 10
 
