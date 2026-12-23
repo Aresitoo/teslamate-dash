@@ -930,7 +930,7 @@ func buildBmsCalibration(facts BmsDbFacts, cfg BmsConfig, solar SolarData, sched
 		}
 		if remainingGridKwh <= 0.2 {
 			if solarDaysUsed > 1 {
-				advice = append(advice, fmt.Sprintf("%d. Pauses/resumes dynamically via live Shelly PV (>1200W on / <800W off, no overnight drain) until %d%% around %s.", stepNum, targetSoC, chargeEnd.Format("Mon 15:04")))
+				advice = append(advice, fmt.Sprintf("%d. Pauses on Shelly Grid import (>300W) or low PV (<600W); resumes on export (<-600W) or PV >1500W (no overnight drain) until %d%% around %s.", stepNum, targetSoC, chargeEnd.Format("Mon 15:04")))
 			} else {
 				advice = append(advice, fmt.Sprintf("%d. No overnight Boost needed. FV + Min finishes at %d%% around %s (tops up from grid if sun falls short).", stepNum, targetSoC, chargeEnd.Format("Mon 15:04")))
 			}
