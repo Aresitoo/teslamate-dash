@@ -15,6 +15,7 @@ type Props = {
   label: string
   activities?: Activity[]
   onSelectActivity?: (id: string) => void
+  onFilterUnpriced?: () => void
   carId?: number | null
   win?: Window
   onBmsActiveChange?: (active: boolean) => void
@@ -699,11 +700,13 @@ function DataCoverageCard({
   lifetimeSummary,
   economics,
   activities,
+  onFilterUnpriced,
 }: {
   summary: Summary | null
   lifetimeSummary?: Summary | null
   economics?: EconomicsData | null
   activities?: Activity[]
+  onFilterUnpriced?: () => void
 }) {
   const odoKm = economics?.odometer_km ?? 15859.49
   const loggedKm = lifetimeSummary?.distance_km ?? summary?.distance_km ?? 15212.15
@@ -713,7 +716,9 @@ function DataCoverageCard({
   const totalSessions = economics?.lifetime_charging_sessions ?? 475
   const charges = (activities || []).filter((a) => a.kind === 'charge')
   const pricedCharges = charges.filter((c) => c.costState === 'paid' || c.costState === 'solar' || c.costState === 'free').length
+  const activeCharges = charges.filter((c) => c.costState === 'active').length
   const unpricedCharges = charges.filter((c) => c.costState === 'unknown').length
+  const finishedCharges = Math.max(0, charges.length - activeCharges)
 
   return (
     <div style={{ background: 'var(--card)', border: '1px solid var(--border)', borderRadius: 12, padding: '12px 14px' }}>
@@ -756,7 +761,7 @@ function DataCoverageCard({
           <div style={{ width: '100%', height: 5, background: 'rgba(255,255,255,0.08)', borderRadius: 3, marginTop: 7, overflow: 'hidden' }}>
             <div
               style={{
-                width: `${charges.length > 0 ? (pricedCharges / charges.length) * 100 : 100}%`,
+                width: `${finishedCharges > 0 ? (pricedCharges / finishedCharges) * 100 : 100}%`,
                 height: '100%',
                 background: unpricedCharges === 0 ? '#3ecf8e' : '#5f7fd6',
                 borderRadius: 3,
@@ -764,7 +769,19 @@ function DataCoverageCard({
             />
           </div>
           <div style={{ fontSize: 10, color: unpricedCharges > 0 ? '#f59e0b' : '#3ecf8e', marginTop: 5, fontWeight: 600 }}>
-            {unpricedCharges > 0 ? `⚠️ ${unpricedCharges} unpriced micro-sessions` : '✓ 100% priced & verified'}
+            {unpricedCharges > 0 ? (
+              <button
+                type="button"
+                onClick={onFilterUnpriced}
+                style={{ background: 'transparent', border: 'none', padding: 0, color: '#f59e0b', fontSize: 10, fontWeight: 600, cursor: onFilterUnpriced ? 'pointer' : 'default', textDecoration: onFilterUnpriced ? 'underline' : 'none', textUnderlineOffset: 2 }}
+              >
+                {`⚠️ ${unpricedCharges} unpriced micro-session${unpricedCharges === 1 ? '' : 's'}`}
+              </button>
+            ) : activeCharges > 0 ? (
+              `● ${activeCharges} charging now`
+            ) : (
+              '✓ 100% priced & verified'
+            )}
           </div>
         </div>
       </div>
@@ -837,14 +854,16 @@ function StandbyDrainPanel({ standby, loading }: { standby: StandbyDrain | null;
           </div>
         </div>
 
-        <div>
-          <div style={{ fontSize: 9.5, fontWeight: 600, color: 'var(--muted)', textTransform: 'uppercase', letterSpacing: '0.05em' }}>
-            Average Drain Rate
+        <div style={{ gridColumn: '1 / -1', display: 'flex', justifyContent: 'space-between', alignItems: 'center', borderTop: '1px solid var(--border)', paddingTop: 9, marginTop: 2 }}>
+          <div>
+            <div style={{ fontSize: 9.5, fontWeight: 600, color: 'var(--muted)', textTransform: 'uppercase', letterSpacing: '0.05em' }}>
+              Average Drain Rate
+            </div>
+            <div style={{ fontFamily: "'JetBrains Mono',monospace", fontSize: 20, fontWeight: 700, color: standby.avg_watts < 25 ? '#3ecf8e' : '#ffb74d', marginTop: 2 }}>
+              {standby.avg_watts} <span style={{ fontSize: 12, color: 'var(--muted)' }}>W</span>
+            </div>
           </div>
-          <div style={{ fontFamily: "'JetBrains Mono',monospace", fontSize: 20, fontWeight: 700, color: standby.avg_watts < 25 ? '#3ecf8e' : '#ffb74d', marginTop: 2 }}>
-            {standby.avg_watts} <span style={{ fontSize: 12, color: 'var(--muted)' }}>W</span>
-          </div>
-          <div style={{ fontSize: 11, color: '#3ecf8e', marginTop: 2 }}>
+          <div style={{ fontSize: 11, color: '#3ecf8e', fontWeight: 600, textAlign: 'right' }}>
             {sleepPct}% parked time asleep
           </div>
         </div>
@@ -934,7 +953,7 @@ function StandbyDrainPanel({ standby, loading }: { standby: StandbyDrain | null;
   )
 }
 
-export default function KpiGrid({ summary, lifetimeSummary, economics, units, label, activities, onSelectActivity, carId, win, onBmsActiveChange, bmsState }: Props) {
+export default function KpiGrid({ summary, lifetimeSummary, economics, units, label, activities, onSelectActivity, onFilterUnpriced, carId, win, onBmsActiveChange, bmsState }: Props) {
   const [view, setView] = useState<'telemetry' | 'economics' | 'insights'>('telemetry')
   const [insightTab, setInsightTab] = useState<'scatter' | 'sources' | 'coverage' | 'standby' | 'bms'>('sources')
   const [standby, setStandby] = useState<StandbyDrain | null>(null)
@@ -1458,7 +1477,7 @@ export default function KpiGrid({ summary, lifetimeSummary, economics, units, la
               <BmsCalibrationPanel {...bmsState} />
             ) : null
           ) : (
-            <DataCoverageCard summary={summary} lifetimeSummary={lifetimeSummary} economics={economics} activities={activities} />
+            <DataCoverageCard onFilterUnpriced={onFilterUnpriced} summary={summary} lifetimeSummary={lifetimeSummary} economics={economics} activities={activities} />
           )}
         </div>
       )}

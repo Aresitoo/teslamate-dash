@@ -46,6 +46,8 @@ export default function App() {
 
   const [typeFilter, setTypeFilter] = useState<TypeFilter>('all')
   const [hideHomeDest, setHideHomeDest] = useState(false)
+  const [hideZeroKwh, setHideZeroKwh] = useState(true)
+  const [onlyUnpriced, setOnlyUnpriced] = useState(false)
   const [highlightId, setHighlightId] = useState<string | null>(null)
   const highlightTimerRef = useRef<number | null>(null)
 
@@ -331,13 +333,16 @@ export default function App() {
   const filtered = useMemo(
     () =>
       activities.filter((a) => {
+        if (onlyUnpriced) return a.kind === 'charge' && a.costState === 'unknown'
         if (typeFilter === 'drive' && a.kind !== 'drive') return false
         if (typeFilter === 'charge' && a.kind !== 'charge') return false
         if (hideHomeDest && a.kind === 'charge' && (a.category === 'home' || a.category === 'destination'))
           return false
+        if (hideZeroKwh && a.kind === 'charge' && a.costState !== 'active' && (a.kWh ?? 0) === 0 && (a.durMin ?? 0) <= 2)
+          return false
         return true
       }),
-    [activities, typeFilter, hideHomeDest],
+    [activities, typeFilter, hideHomeDest, hideZeroKwh, onlyUnpriced],
   )
 
   // Selection isolates the map: any selection means only those activities show.
@@ -430,6 +435,11 @@ export default function App() {
             label={rangeLabel(range, applied.from, applied.to, activities)}
             activities={activities}
             onSelectActivity={handleSelectActivity}
+            onFilterUnpriced={() => {
+              setTypeFilter('charge')
+              setHideZeroKwh(false)
+              setOnlyUnpriced(true)
+            }}
             carId={carId}
             onBmsActiveChange={setBmsActive}
             bmsState={{
@@ -471,6 +481,10 @@ export default function App() {
             onTypeFilter={setTypeFilter}
             hideHomeDest={hideHomeDest}
             onToggleHide={() => setHideHomeDest((v) => !v)}
+            hideZeroKwh={hideZeroKwh}
+            onToggleHideZero={() => setHideZeroKwh((v) => !v)}
+            onlyUnpriced={onlyUnpriced}
+            onClearUnpriced={() => setOnlyUnpriced(false)}
             allSelected={allSelected}
             onToggleSelectAll={() =>
               setSelected(allSelected ? [] : filtered.map((a) => a.id))

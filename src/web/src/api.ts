@@ -106,7 +106,7 @@ export type Activity = {
   effWhKm?: number
   peakKw?: number
   cost?: number
-  costState?: 'paid' | 'solar' | 'free' | 'unknown'
+  costState?: 'paid' | 'solar' | 'free' | 'unknown' | 'active'
   outsideTemp?: number
   ascent?: number
   descent?: number

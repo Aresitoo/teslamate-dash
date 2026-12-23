@@ -330,7 +330,8 @@ SELECT c.id, c.start_date, COALESCE(c.charge_energy_added,0)::float8, COALESCE(c
        COALESCE(p.longitude, g.longitude, a.longitude, 0)::float8,
        COALESCE(p.latitude, g.latitude, a.latitude, 0)::float8,
        c.cost::float8,
-       c.outside_temp_avg::float8
+       c.outside_temp_avg::float8,
+       (c.end_date IS NULL) AS is_active
 FROM charging_processes c
 LEFT JOIN geofences g ON g.id = c.geofence_id
 LEFT JOIN addresses a ON a.id = c.address_id
@@ -351,11 +352,11 @@ LIMIT $5`
 		var id, durMin, socStart, socEnd int
 		var start time.Time
 		var kwh, peakKw, lng, lat float64
-		var fast bool
+		var fast, isActive bool
 		var geofence, addrName, city *string
 		var cost, outsideTemp *float64
 		if err := rows.Scan(&id, &start, &kwh, &durMin, &socStart, &socEnd, &fast, &peakKw,
-			&geofence, &addrName, &city, &lng, &lat, &cost, &outsideTemp); err != nil {
+			&geofence, &addrName, &city, &lng, &lat, &cost, &outsideTemp, &isActive); err != nil {
 			return nil, err
 		}
 		category, title := classifyCharge(fast, geofence, addrName, city)
@@ -378,14 +379,21 @@ LIMIT $5`
 					costVal = &zero
 				}
 			}
+		} else if isActive {
+			costState = "active"
 		} else {
 			costState = "unknown"
+		}
+
+		sub := fmtChargeSub(socStart, socEnd, durMin)
+		if isActive {
+			sub = "Charging now"
 		}
 
 		out = append(out, Activity{
 			ID: fmt.Sprintf("c%d", id), Kind: "charge", Category: category,
 			Title: title,
-			Sub:   fmtChargeSub(socStart, socEnd, durMin),
+			Sub:   sub,
 			Right: fmtEnergy(kwh),
 			Date:  start, Pt: []float64{lng, lat},
 			DurMin: durMin, SocStart: socStart, SocEnd: socEnd,

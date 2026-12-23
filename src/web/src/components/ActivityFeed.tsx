@@ -14,6 +14,10 @@ type Props = {
   onTypeFilter: (t: TypeFilter) => void
   hideHomeDest: boolean
   onToggleHide: () => void
+  hideZeroKwh: boolean
+  onToggleHideZero: () => void
+  onlyUnpriced: boolean
+  onClearUnpriced: () => void
   allSelected: boolean
   onToggleSelectAll: () => void
   historyLoading: boolean
@@ -57,6 +61,36 @@ export default function ActivityFeed(p: Props) {
             </button>
           ))}
           <div style={{ flex: 1 }} />
+          {p.onlyUnpriced && (
+            <button
+              onClick={p.onClearUnpriced}
+              title="Clear unpriced filter"
+              style={{
+                ...chip,
+                padding: '4px 8px',
+                fontSize: 10.5,
+                color: '#fbbf24',
+                background: '#f59e0b1f',
+                border: '1px solid #f59e0b55',
+              }}
+            >
+              Unpriced ×
+            </button>
+          )}
+          <button
+            onClick={p.onToggleHideZero}
+            title="Hide 0 kWh plug/unplug micro-sessions"
+            style={{
+              ...chip,
+              padding: '4px 8px',
+              fontSize: 10.5,
+              ...(p.hideZeroKwh
+                ? { color: 'var(--type-active-text)', background: 'var(--type-active)', border: '1px solid var(--border-type-active)' }
+                : { color: 'var(--muted-2)', background: 'transparent', border: '1px solid var(--border-chip)' }),
+            }}
+          >
+            Hide 0 kWh
+          </button>
           <button
             onClick={p.onToggleHide}
             title={loc('hideHomeDestination')}
@@ -139,13 +173,13 @@ export default function ActivityFeed(p: Props) {
                 </div>
                 <div style={{ flex: 1, minWidth: 0 }}>
                   <div style={{ fontSize: 13, fontWeight: 600, color: 'var(--title)', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{a.title}</div>
-                  <div style={{ fontSize: 11, color: 'var(--muted)', fontFamily: "'JetBrains Mono',monospace" }}>
-                    {a.sub}{!isCharge && a.kWh != null && a.kWh > 0 ? ` · -${a.kWh} kWh` : ''}
+                  <div style={{ fontSize: 11, color: a.costState === 'active' ? '#3ecf8e' : 'var(--muted)', fontFamily: "'JetBrains Mono',monospace" }}>
+                    {a.sub}{!isCharge && a.kWh != null && a.kWh > 0 ? <span style={{ whiteSpace: 'nowrap' }}> · -{a.kWh}&nbsp;kWh</span> : ''}
                   </div>
                 </div>
                 <div style={{ textAlign: 'right', flex: '0 0 auto' }}>
                   <div style={{ fontSize: 13, fontWeight: 600, fontFamily: "'JetBrains Mono',monospace", color: isCharge ? '#3ecf8e' : 'var(--title)' }}>
-                    {a.right}
+                    {a.costState === 'active' && (a.kWh ?? 0) === 0 ? 'Live' : a.right}
                   </div>
                   <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'flex-end', marginTop: 2 }}>
                     <span style={{ fontSize: 10.5, color: 'var(--muted-3)', fontFamily: "'JetBrains Mono',monospace" }}>{feedDate(a.date)}</span>
