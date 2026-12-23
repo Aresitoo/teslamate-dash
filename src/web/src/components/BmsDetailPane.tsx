@@ -671,9 +671,9 @@ export default function BmsDetailPane({
 
         {tab === 'forecast' && (() => {
           const W = 388
-          const H = 178
+          const H = 190
           const topPad = 24
-          const botPad = 26
+          const botPad = 38
           const chartH = H - topPad - botPad
           const colW = W / Math.max(1, data.days.length)
           const yOfSoc = (pct: number) => topPad + (1 - Math.min(100, Math.max(0, pct)) / 100) * chartH
@@ -721,11 +721,14 @@ export default function BmsDetailPane({
                           <rect x={colW * i + 2} y={2} width={colW - 4} height={H - 2} rx={8} fill="#10b98114" stroke="#10b98155" />
                         )}
                         <rect x={x} y={y} width={bw} height={Math.max(3, barH)} rx={4} fill="url(#solAmberBar)" />
-                        <text x={colW * i + colW / 2} y={H - 14} textAnchor="middle" fontSize={9.5} fontWeight={700} fill={d.recommended ? '#34d399' : '#cbd5e1'}>
+                        <text x={colW * i + colW / 2} y={H - 25} textAnchor="middle" fontSize={9.5} fontWeight={700} fill={d.recommended ? '#34d399' : '#cbd5e1'}>
                           {i === 0 ? 'TODAY' : d.day_name.toUpperCase()}
                         </text>
-                        <text x={colW * i + colW / 2} y={H - 4} textAnchor="middle" fontSize={8.5} fill="#64748b">
-                          {shortDate} · {d.solcast_kwh.toFixed(0)}kWh
+                        <text x={colW * i + colW / 2} y={H - 14} textAnchor="middle" fontSize={8} fill="#94a3b8" style={{ fontVariantNumeric: 'tabular-nums' }}>
+                          {shortDate}
+                        </text>
+                        <text x={colW * i + colW / 2} y={H - 4} textAnchor="middle" fontSize={7.5} fill="#64748b" style={{ fontVariantNumeric: 'tabular-nums' }}>
+                          {d.solcast_kwh.toFixed(0)} kWh
                         </text>
                       </g>
                     )
@@ -755,7 +758,7 @@ export default function BmsDetailPane({
             {/* Tariff & V2C Telemetry */}
             <div style={{ padding: 14, borderRadius: 14, background: 'var(--card)', border: '1px solid var(--border)' }}>
               <div style={{ fontSize: 11.5, fontWeight: 700, color: 'var(--text-strong)', marginBottom: 8 }}>Live Grid, Tariff &amp; V2C</div>
-              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: 8, fontSize: 11.5 }}>
+              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: 8, fontSize: 11.5, fontVariantNumeric: 'tabular-nums' }}>
                 <div style={{ background: 'var(--card-2)', padding: 8, borderRadius: 8 }}>
                   <div style={{ fontSize: 9.5, color: 'var(--muted)' }}>P1 PEAK</div>
                   <div style={{ fontWeight: 700, color: '#f87171' }}>{data.tariff.p1_peak.toFixed(3)} €/kWh</div>
@@ -782,7 +785,7 @@ export default function BmsDetailPane({
                 </div>
               </div>
               <div style={{ marginTop: 10, fontSize: 11, color: 'var(--muted-2)', lineHeight: 1.45 }}>
-                Home Assistant uses local <strong>TeslaBLE</strong> to raise your car limit to 100% when charging starts, then restores <strong>50%</strong> and <code>FV + Min</code> (<code>29 A</code>) when done, unplugged, or cancelled.
+                Home Assistant uses local <strong>TeslaBLE</strong> to set your car limit to the selected target % when charging starts, then restores your previous limit and <code>FV + Min</code> (<code>29 A</code>) when done, unplugged, or cancelled.
               </div>
               <button
                 disabled={busy}
@@ -858,7 +861,7 @@ export default function BmsDetailPane({
                 <input type="number" step="50" value={cfgDraft.house_base_watts} onChange={(e) => setCfgDraft({ ...cfgDraft, house_base_watts: parseFloat(e.target.value) || 0 })} style={inputStyle} />
               </label>
               <label style={{ color: 'var(--muted)' }}>
-                FV+Min Base (W)
+                FV + Min Base (W)
                 <input type="number" step="50" value={cfgDraft.fv_min_base_watts} onChange={(e) => setCfgDraft({ ...cfgDraft, fv_min_base_watts: parseFloat(e.target.value) || 1250 })} style={inputStyle} />
               </label>
               <label style={{ color: 'var(--muted)' }}>
@@ -885,11 +888,26 @@ export default function BmsDetailPane({
             {data.learned && (
               <div style={{ padding: 10, borderRadius: 10, background: 'var(--card-2)', border: '1px solid var(--border)', fontSize: 11, color: 'var(--muted-2)' }}>
                 <div style={{ fontWeight: 700, color: 'var(--text-strong)', marginBottom: 6 }}>Learned Profile (14d HA + TeslaMate)</div>
-                <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, 1fr)', gap: 6 }}>
-                  <div>00–07 Sleep Base: <strong>{data.learned.quiet_avg_kw.toFixed(2)} kW</strong> ({data.learned.quiet_headroom_kw.toFixed(2)} kW free)</div>
-                  <div>07–12 Morning Base: <strong>{data.learned.morning_avg_kw.toFixed(2)} kW</strong> ({data.learned.morning_headroom_kw.toFixed(2)} kW free)</div>
-                  <div>Eff (&le;8A / &ge;12A): <strong>{data.learned.low_amp_eff_pct}% / {data.learned.high_amp_eff_pct}%</strong></div>
-                  <div>LFP Balance Tail: <strong>{data.learned.balancing_mins} min</strong> ({data.learned.sample_count} runs)</div>
+                <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, 1fr)', gap: 6, fontVariantNumeric: 'tabular-nums' }}>
+                  <div style={{ background: 'var(--card)', border: '1px solid var(--border)', borderRadius: 8, padding: '6px 8px' }}>
+                    <div style={{ fontSize: 9.5, color: 'var(--muted)' }}>00–07 SLEEP BASE</div>
+                    <div style={{ fontSize: 11.5, fontWeight: 700, color: 'var(--text-strong)', marginTop: 1 }}>{data.learned.quiet_avg_kw.toFixed(2)} kW</div>
+                    <div style={{ fontSize: 9.5, color: 'var(--muted-2)' }}>{data.learned.quiet_headroom_kw.toFixed(2)} kW free</div>
+                  </div>
+                  <div style={{ background: 'var(--card)', border: '1px solid var(--border)', borderRadius: 8, padding: '6px 8px' }}>
+                    <div style={{ fontSize: 9.5, color: 'var(--muted)' }}>07–12 MORNING BASE</div>
+                    <div style={{ fontSize: 11.5, fontWeight: 700, color: 'var(--text-strong)', marginTop: 1 }}>{data.learned.morning_avg_kw.toFixed(2)} kW</div>
+                    <div style={{ fontSize: 9.5, color: 'var(--muted-2)' }}>{data.learned.morning_headroom_kw.toFixed(2)} kW free</div>
+                  </div>
+                  <div style={{ background: 'var(--card)', border: '1px solid var(--border)', borderRadius: 8, padding: '6px 8px' }}>
+                    <div style={{ fontSize: 9.5, color: 'var(--muted)' }}>EFF (&le;8A / &ge;12A)</div>
+                    <div style={{ fontSize: 11.5, fontWeight: 700, color: 'var(--text-strong)', marginTop: 1 }}>{data.learned.low_amp_eff_pct}% / {data.learned.high_amp_eff_pct}%</div>
+                  </div>
+                  <div style={{ background: 'var(--card)', border: '1px solid var(--border)', borderRadius: 8, padding: '6px 8px' }}>
+                    <div style={{ fontSize: 9.5, color: 'var(--muted)' }}>LFP BALANCE TAIL</div>
+                    <div style={{ fontSize: 11.5, fontWeight: 700, color: 'var(--text-strong)', marginTop: 1 }}>{data.learned.balancing_mins} min</div>
+                    <div style={{ fontSize: 9.5, color: 'var(--muted-2)' }}>{data.learned.sample_count} runs</div>
+                  </div>
                 </div>
                 <label style={{ display: 'flex', alignItems: 'center', gap: 8, marginTop: 8, color: 'var(--text-strong)' }}>
                   <input type="checkbox" checked={cfgDraft.use_learned_profile} onChange={(e) => setCfgDraft({ ...cfgDraft, use_learned_profile: e.target.checked })} />
