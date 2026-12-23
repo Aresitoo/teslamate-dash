@@ -8,6 +8,33 @@ function fmtShortDT(iso: string): string {
   return d.toLocaleString([], { weekday: 'short', month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' })
 }
 
+function ScheduleTimelineStrip({ schedule, marginBottom = 0 }: { schedule: BmsCalibrationResponse['schedule']; marginBottom?: number }) {
+  const hasBoost =
+    Boolean(schedule.boost_start_iso) &&
+    Boolean(schedule.target_end_iso) &&
+    Math.abs(new Date(schedule.boost_start_iso).getTime() - new Date(schedule.target_end_iso).getTime()) >= 60000
+  const rowStyle = { display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8 } as const
+  const valStyle = { color: 'var(--text-strong)', fontWeight: 600, whiteSpace: 'nowrap', fontVariantNumeric: 'tabular-nums' } as const
+  return (
+    <div style={{ display: 'flex', flexDirection: 'column', gap: 4, fontSize: 10.5, color: 'var(--muted-2)', background: 'var(--card-2)', padding: '7px 10px', borderRadius: 8, marginBottom }}>
+      <div style={rowStyle}>
+        <span>{hasBoost ? 'FV + Min' : 'FV + Min (no Boost)'}</span>
+        <span style={valStyle}>{fmtShortDT(schedule.solar_start_iso)}</span>
+      </div>
+      {hasBoost && (
+        <div style={rowStyle}>
+          <span>Boost</span>
+          <span style={valStyle}>{fmtShortDT(schedule.boost_start_iso)}</span>
+        </div>
+      )}
+      <div style={rowStyle}>
+        <span>{hasBoost ? 'End' : 'Deadline'}</span>
+        <span style={valStyle}>{fmtShortDT(schedule.target_end_iso)}</span>
+      </div>
+    </div>
+  )
+}
+
 export function BmsCalibrationPanel({
   data,
   loading,
@@ -121,7 +148,7 @@ export function BmsCalibrationPanel({
 
         <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: 8 }}>
           <div style={{ background: 'var(--card-2)', padding: '7px 9px', borderRadius: 8 }}>
-            <div style={{ fontSize: 9.5, color: 'var(--muted)' }}>DEEP &lt;={data.config.deep_soc_target}%</div>
+            <div style={{ fontSize: 9.5, color: 'var(--muted)' }}>DEEP &le;{data.config.deep_soc_target}%</div>
             <div style={{ fontSize: 13, fontWeight: 700, color: 'var(--text-strong)', marginTop: 2 }}>
               {data.days_since_deep != null ? `${data.days_since_deep}d ago` : 'Never'}
             </div>
@@ -134,8 +161,8 @@ export function BmsCalibrationPanel({
           </div>
           <div style={{ background: 'var(--card-2)', padding: '7px 9px', borderRadius: 8 }}>
             <div style={{ fontSize: 9.5, color: 'var(--muted)' }}>NOW / ICP</div>
-            <div style={{ fontSize: 13, fontWeight: 700, color: 'var(--text-strong)', marginTop: 2 }}>
-              {data.current_soc}% · {data.effective_grid_kw}kW
+            <div style={{ fontSize: 13, fontWeight: 700, color: 'var(--text-strong)', marginTop: 2, fontVariantNumeric: 'tabular-nums', whiteSpace: 'nowrap' }}>
+              {data.current_soc}% · {data.effective_grid_kw} kW
             </div>
           </div>
         </div>
@@ -237,7 +264,7 @@ export function BmsCalibrationPanel({
           <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: 7, marginBottom: 10 }}>
             <div style={{ background: 'var(--card-2)', padding: '6px 8px', borderRadius: 8 }}>
               <div style={{ fontSize: 9, color: 'var(--muted)' }}>PROGRESS</div>
-              <div style={{ fontSize: 12, fontWeight: 700, color: '#34d399', marginTop: 1 }}>{data.current_soc}% → {data.schedule.target_soc || data.proposal.target_soc || 100}%</div>
+              <div style={{ fontSize: 12, fontWeight: 700, color: '#34d399', marginTop: 1, fontVariantNumeric: 'tabular-nums', whiteSpace: 'nowrap' }}>{data.current_soc}% → {data.schedule.target_soc || data.proposal.target_soc || 100}%</div>
             </div>
             <div style={{ background: 'var(--card-2)', padding: '6px 8px', borderRadius: 8 }}>
               <div style={{ fontSize: 9, color: 'var(--muted)' }}>ACTIVE PHASE</div>
@@ -245,14 +272,10 @@ export function BmsCalibrationPanel({
             </div>
             <div style={{ background: 'var(--card-2)', padding: '6px 8px', borderRadius: 8 }}>
               <div style={{ fontSize: 9, color: 'var(--muted)' }}>TARGET END</div>
-              <div style={{ fontSize: 11, fontWeight: 700, color: 'var(--text-strong)', marginTop: 2 }}>{fmtShortDT(data.schedule.target_end_iso)}</div>
+              <div style={{ fontSize: 11, fontWeight: 700, color: 'var(--text-strong)', marginTop: 2, fontVariantNumeric: 'tabular-nums', whiteSpace: 'nowrap' }}>{fmtShortDT(data.schedule.target_end_iso)}</div>
             </div>
           </div>
-          <div style={{ fontSize: 10.5, color: 'var(--muted-2)', background: 'var(--card-2)', padding: '7px 9px', borderRadius: 8, marginBottom: 10 }}>
-            {data.schedule.boost_start_iso && data.schedule.target_end_iso && Math.abs(new Date(data.schedule.boost_start_iso).getTime() - new Date(data.schedule.target_end_iso).getTime()) < 60000
-              ? `FV+Min (no Boost): ${fmtShortDT(data.schedule.solar_start_iso)} · Deadline: ${fmtShortDT(data.schedule.target_end_iso)}`
-              : `FV+Min: ${fmtShortDT(data.schedule.solar_start_iso)} → Boost: ${fmtShortDT(data.schedule.boost_start_iso)} → End: ${fmtShortDT(data.schedule.target_end_iso)}`}
-          </div>
+          <ScheduleTimelineStrip schedule={data.schedule} marginBottom={10} />
           <div style={{ display: 'flex', gap: 8 }}>
             <button
               disabled={busy}
@@ -307,21 +330,21 @@ export function BmsCalibrationPanel({
       <div style={{ padding: '12px 14px', borderRadius: 12, background: 'var(--card)', border: '1px solid var(--border)' }}>
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 9 }}>
           <span style={{ fontSize: 12.5, fontWeight: 700, color: 'var(--text-strong)' }}>{data.proposal.title}</span>
-          <span style={{ fontSize: 12, color: '#34d399', fontWeight: 700 }}>~{data.proposal.est_cost_eur.toFixed(2)} €</span>
+          <span style={{ fontSize: 12, color: '#34d399', fontWeight: 700, fontVariantNumeric: 'tabular-nums', whiteSpace: 'nowrap' }}>~{data.proposal.est_cost_eur.toFixed(2)} €</span>
         </div>
 
         <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: 7, marginBottom: 10 }}>
           <div style={{ background: 'var(--card-2)', padding: '6px 8px', borderRadius: 8 }}>
             <div style={{ fontSize: 9, color: 'var(--muted)' }}>SOLAR EST</div>
-            <div style={{ fontSize: 12, fontWeight: 700, color: '#fbbf24', marginTop: 1 }}>{data.proposal.est_solar_kwh} kWh</div>
+            <div style={{ fontSize: 12, fontWeight: 700, color: '#fbbf24', marginTop: 1, fontVariantNumeric: 'tabular-nums', whiteSpace: 'nowrap' }}>{data.proposal.est_solar_kwh} kWh</div>
           </div>
           <div style={{ background: 'var(--card-2)', padding: '6px 8px', borderRadius: 8 }}>
             <div style={{ fontSize: 9, color: 'var(--muted)' }}>GRID EST</div>
-            <div style={{ fontSize: 12, fontWeight: 700, color: 'var(--text-strong)', marginTop: 1 }}>{data.proposal.est_grid_kwh} kWh</div>
+            <div style={{ fontSize: 12, fontWeight: 700, color: 'var(--text-strong)', marginTop: 1, fontVariantNumeric: 'tabular-nums', whiteSpace: 'nowrap' }}>{data.proposal.est_grid_kwh} kWh</div>
           </div>
           <div style={{ background: 'var(--card-2)', padding: '6px 8px', borderRadius: 8 }}>
             <div style={{ fontSize: 9, color: 'var(--muted)' }}>WINDOW</div>
-            <div style={{ fontSize: 12, fontWeight: 700, color: 'var(--text-strong)', marginTop: 1 }}>{data.proposal.est_duration_hours}h</div>
+            <div style={{ fontSize: 12, fontWeight: 700, color: 'var(--text-strong)', marginTop: 1, fontVariantNumeric: 'tabular-nums', whiteSpace: 'nowrap' }}>{data.proposal.est_duration_hours}h</div>
           </div>
         </div>
 
@@ -377,9 +400,7 @@ export function BmsCalibrationPanel({
             </div>
           ) : (
             <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
-              <div style={{ fontSize: 10.5, color: 'var(--muted-2)', background: 'var(--card-2)', padding: '6px 9px', borderRadius: 8 }}>
-                FV+Min: {fmtShortDT(data.schedule.solar_start_iso)} → Boost: {fmtShortDT(data.schedule.boost_start_iso)} → End: {fmtShortDT(data.schedule.target_end_iso)}
-              </div>
+              <ScheduleTimelineStrip schedule={data.schedule} />
               <div style={{ display: 'flex', gap: 8 }}>
                 <button
                   disabled={busy}
@@ -490,7 +511,7 @@ export function BmsCalibrationPanel({
                     />
                   )}
                 </div>
-                <div style={{ fontSize: 10.5, fontWeight: 700, color: planPct >= 99 ? '#34d399' : planPct <= data.config.deep_soc_target ? '#f87171' : 'var(--text-strong)' }}>{planPct}%</div>
+                <div style={{ fontSize: 10.5, fontWeight: 700, color: planPct >= 99 ? '#34d399' : planPct <= data.config.deep_soc_target ? '#f87171' : 'var(--text-strong)', fontVariantNumeric: 'tabular-nums' }}>{planPct}%</div>
                 <div style={{ fontSize: 9, fontWeight: 800, color: d.recommended ? '#34d399' : isToday ? '#ffc83d' : 'var(--muted)' }}>
                   {isToday ? 'TODAY' : d.day_name.toUpperCase()}
                 </div>

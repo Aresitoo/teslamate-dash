@@ -470,24 +470,24 @@ export default function BmsDetailPane({
                 <div style={{ padding: 14, borderRadius: 14, background: 'var(--card)', border: '1px solid #10b98155' }}>
                   <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 10 }}>
                     <span style={{ fontSize: 12.5, fontWeight: 700, color: '#34d399' }}>● LIVE SESSION ({live.phase})</span>
-                    <span style={{ fontSize: 11, color: 'var(--muted)' }}>ETA {etaStr}</span>
+                    <span style={{ fontSize: 11, color: 'var(--muted)', fontVariantNumeric: 'tabular-nums' }}>ETA {etaStr}</span>
                   </div>
                   <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: 8, marginBottom: 10 }}>
                     <div style={{ background: 'var(--card-2)', padding: 8, borderRadius: 8 }}>
                       <div style={{ fontSize: 9.5, color: 'var(--muted)' }}>PROGRESS</div>
-                      <div style={{ fontSize: 13, fontWeight: 700, color: '#34d399' }}>{live.start_soc}% → {live.current_soc}%</div>
+                      <div style={{ fontSize: 13, fontWeight: 700, color: '#34d399', fontVariantNumeric: 'tabular-nums', whiteSpace: 'nowrap' }}>{live.start_soc}% → {live.current_soc}%</div>
                     </div>
                     <div style={{ background: 'var(--card-2)', padding: 8, borderRadius: 8 }}>
                       <div style={{ fontSize: 9.5, color: 'var(--muted)' }}>POWER / AMPS</div>
-                      <div style={{ fontSize: 13, fontWeight: 700, color: '#38bdf8' }}>{live.power_kw.toFixed(2)} kW · {live.current_a}A</div>
+                      <div style={{ fontSize: 13, fontWeight: 700, color: '#38bdf8', fontVariantNumeric: 'tabular-nums', whiteSpace: 'nowrap' }}>{live.power_kw.toFixed(2)} kW · {live.current_a}A</div>
                     </div>
                     <div style={{ background: 'var(--card-2)', padding: 8, borderRadius: 8 }}>
                       <div style={{ fontSize: 9.5, color: 'var(--muted)' }}>ADDED / COST</div>
-                      <div style={{ fontSize: 13, fontWeight: 700, color: '#fbbf24', whiteSpace: 'nowrap' }}>+{live.added_kwh.toFixed(1)} kWh</div>
-                      <div style={{ fontSize: 10, color: 'var(--muted-2)' }}>~{live.est_cost_so_far.toFixed(2)} € est.</div>
+                      <div style={{ fontSize: 13, fontWeight: 700, color: '#fbbf24', fontVariantNumeric: 'tabular-nums', whiteSpace: 'nowrap' }}>+{live.added_kwh.toFixed(1)} kWh</div>
+                      <div style={{ fontSize: 10, color: 'var(--muted-2)', fontVariantNumeric: 'tabular-nums' }}>~{live.est_cost_so_far.toFixed(2)} € est.</div>
                     </div>
                   </div>
-                  <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 10.5, color: 'var(--muted-2)', marginBottom: 8 }}>
+                  <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 10.5, color: 'var(--muted-2)', paddingBottom: 10, marginBottom: 10, borderBottom: '1px solid var(--border)', fontVariantNumeric: 'tabular-nums' }}>
                     <span>Shelly Grid: <strong>{Math.round(live.grid_w)} W</strong></span>
                     <span>Solar PV: <strong style={{ color: '#fbbf24' }}>{Math.round(live.pv_w)} W</strong></span>
                     <span>Remaining: <strong>{live.remaining_kwh} kWh</strong></span>
