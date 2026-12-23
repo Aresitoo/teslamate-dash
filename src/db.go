@@ -1169,6 +1169,26 @@ func (db *DB) ActiveChargeSession(ctx context.Context, carID int) (ActiveBmsSess
 		cRows.Close()
 	}
 
+	if out.StartSoC <= 0 && len(pts) > 0 {
+		out.StartSoC = pts[0].SoC
+	}
+	if out.AddedKwh <= 0 && len(pts) >= 2 {
+		var estKwh float64
+		for i := 1; i < len(pts); i++ {
+			t0, e0 := time.Parse(time.RFC3339, pts[i-1].Ts)
+			t1, e1 := time.Parse(time.RFC3339, pts[i].Ts)
+			if e0 == nil && e1 == nil {
+				dh := t1.Sub(t0).Hours()
+				if dh > 0 && dh <= 0.25 {
+					estKwh += ((pts[i-1].Kw + pts[i].Kw) / 2.0) * dh
+				}
+			}
+		}
+		if estKwh > 0 {
+			out.AddedKwh = math.Round(estKwh*100) / 100
+		}
+	}
+
 	if len(pts) > 90 {
 		step := len(pts) / 90
 		if step < 1 {

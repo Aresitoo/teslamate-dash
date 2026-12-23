@@ -103,6 +103,9 @@ export default function App() {
           setBmsTripInput(toLocalInput(res.config.trip_target_iso))
         } else if ((res.schedule.status === 'scheduled' || res.schedule.status === 'paused') && res.schedule.target_end_iso) {
           setBmsTripInput(toLocalInput(res.schedule.target_end_iso))
+          if (res.schedule.target_soc && res.schedule.target_soc >= 50 && res.schedule.target_soc <= 100 && res.schedule.target_soc !== targetSoc) {
+            setBmsTargetSoc(res.schedule.target_soc)
+          }
         } else {
           setBmsTripInput('')
         }

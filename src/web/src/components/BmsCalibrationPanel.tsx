@@ -225,7 +225,7 @@ export function BmsCalibrationPanel({
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 9 }}>
             <div style={{ display: 'flex', alignItems: 'center', gap: 7 }}>
               <span style={{ width: 8, height: 8, borderRadius: 99, background: '#34d399', boxShadow: '0 0 8px #34d399' }} />
-              <span style={{ fontSize: 12.5, fontWeight: 700, color: 'var(--text-strong)' }}>Calibration Running</span>
+              <span style={{ fontSize: 12.5, fontWeight: 700, color: 'var(--text-strong)' }}>{(data.schedule.target_soc || 100) < 100 ? 'Charge Running' : 'Calibration Running'}</span>
             </div>
             <button
               onClick={() => onOpenPane('session')}

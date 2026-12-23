@@ -483,7 +483,8 @@ export default function BmsDetailPane({
                     </div>
                     <div style={{ background: 'var(--card-2)', padding: 8, borderRadius: 8 }}>
                       <div style={{ fontSize: 9.5, color: 'var(--muted)' }}>ADDED / COST</div>
-                      <div style={{ fontSize: 13, fontWeight: 700, color: '#fbbf24' }}>+{live.added_kwh.toFixed(1)} kWh · {live.est_cost_so_far.toFixed(2)}€</div>
+                      <div style={{ fontSize: 13, fontWeight: 700, color: '#fbbf24', whiteSpace: 'nowrap' }}>+{live.added_kwh.toFixed(1)} kWh</div>
+                      <div style={{ fontSize: 10, color: 'var(--muted-2)' }}>~{live.est_cost_so_far.toFixed(2)} € est.</div>
                     </div>
                   </div>
                   <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 10.5, color: 'var(--muted-2)', marginBottom: 8 }}>
@@ -492,13 +493,27 @@ export default function BmsDetailPane({
                     <span>Remaining: <strong>{live.remaining_kwh} kWh</strong></span>
                   </div>
                   {pts.length >= 2 && (
-                    <svg width="100%" viewBox={`0 0 ${W} ${H}`} style={{ display: 'block' }}>
-                      {[0, 0.5, 1].map((f, i) => (
-                        <line key={i} x1={padL} y1={padT + f * ch} x2={W - padR} y2={padT + f * ch} stroke="#334155" strokeDasharray="3 3" strokeOpacity={0.5} />
-                      ))}
-                      <polyline fill="none" stroke="#38bdf8" strokeWidth={2} points={kwPts} />
-                      <polyline fill="none" stroke="#34d399" strokeWidth={2.5} points={socPts} />
-                    </svg>
+                    <>
+                      <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 9.5, color: 'var(--muted)', marginBottom: 4 }}>
+                        <span>LIVE SESSION CURVE</span>
+                        <span>
+                          <span style={{ color: '#38bdf8' }}>━ kW</span> · <span style={{ color: '#34d399' }}>━ SoC%</span>
+                        </span>
+                      </div>
+                      <svg width="100%" viewBox={`0 0 ${W} ${H}`} style={{ display: 'block' }}>
+                        {[0, 0.5, 1].map((f, i) => (
+                          <g key={i}>
+                            <line x1={padL} y1={padT + f * ch} x2={W - padR} y2={padT + f * ch} stroke="#334155" strokeDasharray="3 3" strokeOpacity={0.5} />
+                            <text x={padL - 4} y={padT + f * ch + 3} textAnchor="end" fontSize={8} fill="#64748b">{((1 - f) * 4).toFixed(0)}kW</text>
+                            <text x={W - padR + 4} y={padT + f * ch + 3} textAnchor="start" fontSize={8} fill="#34d399">{Math.round((1 - f) * 100)}%</text>
+                          </g>
+                        ))}
+                        <polyline fill="none" stroke="#38bdf8" strokeWidth={2} points={kwPts} />
+                        <polyline fill="none" stroke="#34d399" strokeWidth={2.5} points={socPts} />
+                        <text x={padL} y={H - 5} fontSize={8.5} fill="#64748b">{pts[0].label}</text>
+                        <text x={W - padR} y={H - 5} textAnchor="end" fontSize={8.5} fill="#64748b">{pts[pts.length - 1].label}</text>
+                      </svg>
+                    </>
                   )}
                 </div>
               </>
