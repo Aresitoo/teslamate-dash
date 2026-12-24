@@ -1124,6 +1124,14 @@ func (db *DB) ActiveChargeSession(ctx context.Context, carID int) (ActiveBmsSess
 		       COALESCE(charge_energy_added, 0)::float8, COALESCE(charge_energy_used, 0)::float8
 		FROM charging_processes
 		WHERE car_id = $1 AND end_date IS NULL
+		  AND NOT EXISTS (
+		    SELECT 1 FROM charging_processes n
+		    WHERE n.car_id = charging_processes.car_id AND n.id > charging_processes.id
+		  )
+		  AND COALESCE(
+		    (SELECT max(ch.date) FROM charges ch WHERE ch.charging_process_id = charging_processes.id),
+		    charging_processes.start_date
+		  ) >= NOW() - INTERVAL '30 minutes'
 		ORDER BY id DESC LIMIT 1
 	`, carID).Scan(&active.id, &active.startAt, &active.endAt, &active.startSoC, &active.addedKwh, &active.usedKwh)
 	if err != nil {
