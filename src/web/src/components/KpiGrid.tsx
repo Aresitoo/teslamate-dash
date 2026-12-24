@@ -16,11 +16,12 @@ type Props = {
   activities?: Activity[]
   onSelectActivity?: (id: string) => void
   onFilterUnpriced?: () => void
-  initialView?: 'telemetry' | 'economics' | 'insights'
-  initialInsightTab?: 'scatter' | 'sources' | 'coverage' | 'standby' | 'bms'
+  initialView?: 'telemetry' | 'economics' | 'insights' | 'charge'
+  activeView?: 'telemetry' | 'economics' | 'insights' | 'charge'
+  onViewChange?: (view: 'telemetry' | 'economics' | 'insights' | 'charge') => void
+  initialInsightTab?: 'scatter' | 'sources' | 'coverage' | 'standby'
   carId?: number | null
   win?: Window
-  onBmsActiveChange?: (active: boolean) => void
   bmsState?: {
     data: BmsCalibrationResponse | null
     loading: boolean
@@ -955,15 +956,16 @@ function StandbyDrainPanel({ standby, loading }: { standby: StandbyDrain | null;
   )
 }
 
-export default function KpiGrid({ summary, lifetimeSummary, economics, units, label, activities, onSelectActivity, onFilterUnpriced, initialView, initialInsightTab, carId, win, onBmsActiveChange, bmsState }: Props) {
-  const [view, setView] = useState<'telemetry' | 'economics' | 'insights'>(initialView ?? 'telemetry')
-  const [insightTab, setInsightTab] = useState<'scatter' | 'sources' | 'coverage' | 'standby' | 'bms'>(initialInsightTab ?? 'sources')
+export default function KpiGrid({ summary, lifetimeSummary, economics, units, label, activities, onSelectActivity, onFilterUnpriced, initialView, activeView, onViewChange, initialInsightTab, carId, win, bmsState }: Props) {
+  const [localView, setLocalView] = useState<'telemetry' | 'economics' | 'insights' | 'charge'>(initialView ?? 'telemetry')
+  const view = activeView ?? localView
+  const setView = (v: 'telemetry' | 'economics' | 'insights' | 'charge') => {
+    if (onViewChange) onViewChange(v)
+    else setLocalView(v)
+  }
+  const [insightTab, setInsightTab] = useState<'scatter' | 'sources' | 'coverage' | 'standby'>(initialInsightTab ?? 'sources')
   const [standby, setStandby] = useState<StandbyDrain | null>(null)
   const [loadingStandby, setLoadingStandby] = useState(false)
-
-  useEffect(() => {
-    onBmsActiveChange?.(view === 'insights' && insightTab === 'bms')
-  }, [view, insightTab, onBmsActiveChange])
 
   useEffect(() => {
     if (insightTab === 'standby' && !standby) {
@@ -1056,9 +1058,9 @@ export default function KpiGrid({ summary, lifetimeSummary, economics, units, la
   ]
 
   return (
-    <div style={{ flex: view === 'insights' && insightTab === 'bms' ? '1 1 auto' : '0 0 auto', minHeight: 0, overflowY: view === 'insights' && insightTab === 'bms' ? 'auto' : 'visible', padding: '14px 18px 12px' }}>
+    <div className={view === 'charge' ? 'kpi-charge-wrap' : undefined} style={{ flex: view === 'charge' ? '1 1 auto' : '0 0 auto', minHeight: 0, overflowY: view === 'charge' ? 'auto' : 'visible', padding: '14px 18px 12px' }}>
       {/* Top Bar: View Switcher and Range Label */}
-      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 12, gap: 8 }}>
+      <div className={view === 'charge' ? 'kpi-topbar kpi-topbar-charge' : 'kpi-topbar'} style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 12, gap: 8 }}>
         <div style={{ display: 'flex', gap: 2, background: 'var(--chip)', padding: '2px 3px', borderRadius: 8, border: '1px solid var(--border)', flexShrink: 0 }}>
           <button
             onClick={() => setView('telemetry')}
@@ -1114,10 +1116,31 @@ export default function KpiGrid({ summary, lifetimeSummary, economics, units, la
           >
             {loc('insights') === 'insights' ? 'Insights' : loc('insights')}
           </button>
+          <button
+            className="charge-top-tab"
+            onClick={() => setView('charge')}
+            style={{
+              padding: '3px 7px',
+              fontSize: 10,
+              fontWeight: 600,
+              borderRadius: 6,
+              border: 'none',
+              background: view === 'charge' ? 'var(--card)' : 'transparent',
+              color: view === 'charge' ? '#34d399' : 'var(--muted)',
+              cursor: 'pointer',
+              boxShadow: view === 'charge' ? '0 1px 3px rgba(0,0,0,0.2)' : 'none',
+              transition: 'all 0.15s ease',
+              whiteSpace: 'nowrap',
+            }}
+          >
+            ⚡ Charge
+          </button>
         </div>
-        <div style={{ flexShrink: 0, fontSize: 9.5, fontFamily: "'JetBrains Mono',monospace", color: 'var(--muted-3)', background: 'var(--chip)', border: '1px solid var(--border)', borderRadius: 6, padding: '3px 6px', whiteSpace: 'nowrap' }}>
-          {label}
-        </div>
+        {view !== 'charge' && (
+          <div style={{ flexShrink: 0, fontSize: 9.5, fontFamily: "'JetBrains Mono',monospace", color: 'var(--muted-3)', background: 'var(--chip)', border: '1px solid var(--border)', borderRadius: 6, padding: '3px 6px', whiteSpace: 'nowrap' }}>
+            {label}
+          </div>
+        )}
       </div>
 
       {view === 'telemetry' ? (
@@ -1310,7 +1333,7 @@ export default function KpiGrid({ summary, lifetimeSummary, economics, units, la
             </div>
           </div>
         </div>
-      ) : (
+      ) : view === 'charge' ? null : (
         /* Insights: Compact Sub-Tabs (Preserving Activity Feed Space) */
         <div>
           {/* Sub-selector pills */}
@@ -1436,35 +1459,6 @@ export default function KpiGrid({ summary, lifetimeSummary, economics, units, la
               </svg>
               <span>Standby</span>
             </button>
-            <button
-              onClick={() => setInsightTab('bms')}
-              title="BMS Calibration Coach"
-              style={{
-                flex: 1,
-                minWidth: 0,
-                display: 'inline-flex',
-                alignItems: 'center',
-                justifyContent: 'center',
-                gap: 2,
-                padding: '4px 2px',
-                fontSize: 9.5,
-                fontWeight: insightTab === 'bms' ? 600 : 500,
-                borderRadius: 6,
-                border: insightTab === 'bms' ? '1px solid var(--border-type-active)' : '1px solid transparent',
-                background: insightTab === 'bms' ? 'var(--type-active)' : 'transparent',
-                color: insightTab === 'bms' ? 'var(--type-active-text)' : 'var(--muted-2)',
-                cursor: 'pointer',
-                boxShadow: insightTab === 'bms' ? '0 1px 3px rgba(0,0,0,0.25)' : 'none',
-                transition: 'all 0.15s ease',
-                textAlign: 'center',
-                whiteSpace: 'nowrap',
-              }}
-            >
-              <svg width="10" height="10" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" style={{ opacity: insightTab === 'bms' ? 1 : 0.65, flexShrink: 0 }}>
-                <path d="M9 1.5L4 9h4l-1 5.5L12 7H8l1-5.5z" />
-              </svg>
-              <span>BMS</span>
-            </button>
           </div>
 
           {/* Active Insight Panel */}
@@ -1474,14 +1468,13 @@ export default function KpiGrid({ summary, lifetimeSummary, economics, units, la
             <TempEfficiencyScatter activities={activities} onSelectActivity={onSelectActivity} />
           ) : insightTab === 'standby' ? (
             <StandbyDrainPanel standby={standby} loading={loadingStandby} />
-          ) : insightTab === 'bms' ? (
-            bmsState ? (
-              <BmsCalibrationPanel {...bmsState} />
-            ) : null
           ) : (
             <DataCoverageCard onFilterUnpriced={onFilterUnpriced} summary={summary} lifetimeSummary={lifetimeSummary} economics={economics} activities={activities} />
           )}
         </div>
+      )}
+      {view === 'charge' && bmsState && (
+        <BmsCalibrationPanel {...bmsState} />
       )}
     </div>
   )

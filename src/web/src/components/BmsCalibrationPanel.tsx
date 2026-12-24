@@ -157,7 +157,7 @@ export function BmsCalibrationPanel({
               cursor: 'pointer',
             }}
           >
-            Planner &amp; Settings →
+            Manual &amp; Settings →
           </button>
         </div>
 

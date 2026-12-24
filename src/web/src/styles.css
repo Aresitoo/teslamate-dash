@@ -241,8 +241,16 @@ button {
     flex: 1;
     border-right: none;
   }
-  .app-main[data-mobile-view='dashboard'] .app-map-wrap {
+  .app-main[data-mobile-view='dashboard'] .app-map-wrap,
+  .app-main[data-mobile-view='charge'] .app-map-wrap {
     display: none;
+  }
+  .charge-top-tab,
+  .kpi-topbar-charge {
+    display: none !important;
+  }
+  .kpi-charge-wrap {
+    padding-top: 10px !important;
   }
   .app-main[data-mobile-view='map'] .app-sidebar {
     display: none;

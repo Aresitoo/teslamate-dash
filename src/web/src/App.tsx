@@ -80,14 +80,15 @@ export default function App() {
   const urlParams = typeof window !== 'undefined' ? new URLSearchParams(window.location.search) : null
   const qpView = urlParams?.get('view')
   const qpPane = urlParams?.get('pane')
-  const initialView: 'telemetry' | 'economics' | 'insights' =
-    qpView === 'bms' ? 'insights' : qpView === 'economics' ? 'economics' : 'telemetry'
-  const initialInsightTab: 'scatter' | 'sources' | 'coverage' | 'standby' | 'bms' =
-    qpView === 'bms' ? 'bms' : 'sources'
+  const openCharge = qpView === 'bms' || qpView === 'charge'
+  const initialView: 'telemetry' | 'economics' | 'insights' | 'charge' =
+    openCharge ? 'charge' : qpView === 'economics' ? 'economics' : 'telemetry'
+  const initialInsightTab: 'scatter' | 'sources' | 'coverage' | 'standby' = 'sources'
   const initialPane: 'session' | 'forecast' | 'manual' | 'settings' | null =
     qpPane === 'session' || qpPane === 'forecast' || qpPane === 'manual' || qpPane === 'settings' ? qpPane : null
-  const [bmsActive, setBmsActive] = useState(qpView === 'bms')
-  const [mobileView, setMobileView] = useState<'dashboard' | 'map'>('dashboard')
+  const [activeView, setActiveView] = useState<'telemetry' | 'economics' | 'insights' | 'charge'>(initialView)
+  const bmsActive = activeView === 'charge'
+  const [mobileView, setMobileView] = useState<'dashboard' | 'charge' | 'map'>(openCharge ? 'charge' : 'dashboard')
   const [bmsPaneTab, setBmsPaneTab] = useState<'session' | 'forecast' | 'manual' | 'settings' | null>(initialPane)
   const [bmsData, setBmsData] = useState<BmsCalibrationResponse | null>(null)
   const [bmsLoading, setBmsLoading] = useState(false)
@@ -450,6 +451,12 @@ export default function App() {
             activities={activities}
             onSelectActivity={handleSelectActivity}
             initialView={initialView}
+            activeView={activeView}
+            onViewChange={(v) => {
+              setActiveView(v)
+              if (v === 'charge') setMobileView('charge')
+              else if (mobileView === 'charge') setMobileView('dashboard')
+            }}
             initialInsightTab={initialInsightTab}
             onFilterUnpriced={() => {
               setTypeFilter('charge')
@@ -457,7 +464,6 @@ export default function App() {
               setOnlyUnpriced(true)
             }}
             carId={carId}
-            onBmsActiveChange={setBmsActive}
             bmsState={{
               data: bmsData,
               loading: bmsLoading,
@@ -586,9 +592,22 @@ export default function App() {
         <button
           type="button"
           data-active={mobileView === 'dashboard'}
-          onClick={() => setMobileView('dashboard')}
+          onClick={() => {
+            setMobileView('dashboard')
+            if (activeView === 'charge') setActiveView('telemetry')
+          }}
         >
           Dashboard
+        </button>
+        <button
+          type="button"
+          data-active={mobileView === 'charge'}
+          onClick={() => {
+            setMobileView('charge')
+            setActiveView('charge')
+          }}
+        >
+          ⚡ Charge
         </button>
         <button
           type="button"

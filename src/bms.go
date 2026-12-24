@@ -759,14 +759,21 @@ func buildBmsCalibration(facts BmsDbFacts, cfg BmsConfig, solar SolarData, sched
 		tSurplus, tHouse := estDailySolarSurplus(tFc, learnerFile.HourlyBaseKw, cfg.UseLearnedProfile)
 		tStart := time.Date(targetTime.Year(), targetTime.Month(), targetTime.Day(), 10, 30, 0, 0, loc)
 		tSunset := time.Date(targetTime.Year(), targetTime.Month(), targetTime.Day(), 17, 30, 0, 0, loc)
+		sameDayEnd := tSunset
+		if hasTrip && targetTime.Before(sameDayEnd) {
+			sameDayEnd = targetTime
+		}
 		remDayH := 7.0
 		if tStart.Before(now) {
-			remDayH = math.Max(0, tSunset.Sub(now).Hours())
+			remDayH = math.Max(0, sameDayEnd.Sub(now).Hours())
+			tSurplus = tSurplus * math.Min(1.0, remDayH/7.0)
+		} else if sameDayEnd.Before(tSunset) {
+			remDayH = math.Max(0, sameDayEnd.Sub(tStart).Hours())
 			tSurplus = tSurplus * math.Min(1.0, remDayH/7.0)
 		}
 		singleDayCap := tSurplus + remDayH*fvMinBaseKw
 
-		if !hasTrip && tSunset.After(now) && wallKwhNeeded <= singleDayCap {
+		if tSunset.After(now) && sameDayEnd.After(tStart) && wallKwhNeeded <= singleDayCap {
 			sameDaySolarOnly = true
 			solarDaysUsed = 1
 			solarForecast = tFc
@@ -968,10 +975,16 @@ func buildBmsCalibration(facts BmsDbFacts, cfg BmsConfig, solar SolarData, sched
 		}
 	}
 
-	// Compute planned SoC trajectory (drain to DeepSocTarget -> charge to 100% -> post-trip use)
+	// Compute planned SoC trajectory (anchor to active saved schedule when scheduled/running)
 	planSoC := float64(facts.CurrentSoC)
 	targetDateStr := targetTime.Format("2006-01-02")
 	solarDateStr := solarStart.Format("2006-01-02")
+	planTargetSoC := float64(targetSoC)
+	if (sched.Status == "scheduled" || sched.Status == "running") && len(sched.SolarStartISO) >= 10 && len(sched.TargetEndISO) >= 10 && sched.TargetSoC > 0 {
+		solarDateStr = sched.SolarStartISO[:10]
+		targetDateStr = sched.TargetEndISO[:10]
+		planTargetSoC = float64(sched.TargetSoC)
+	}
 	for i := range days {
 		d := &days[i]
 		drivePct := (d.ProjectedDriveKm * whPerKm / 1000.0) / packKwh * 100.0
@@ -981,15 +994,15 @@ func buildBmsCalibration(facts BmsDbFacts, cfg BmsConfig, solar SolarData, sched
 				planSoC = startSoC
 			}
 		} else if d.Date >= solarDateStr && d.Date < targetDateStr {
-			if solarDaysUsed > 1 && targetSoC < 100 {
-				stepPct := (float64(targetSoC) - startSoC) / float64(solarDaysUsed)
-				planSoC = math.Min(float64(targetSoC), planSoC+math.Max(0, stepPct))
+			if solarDaysUsed > 1 && planTargetSoC < 100 {
+				stepPct := (planTargetSoC - startSoC) / float64(solarDaysUsed)
+				planSoC = math.Min(planTargetSoC, planSoC+math.Max(0, stepPct))
 			} else {
 				addedPct := ((estSolarKwh + gridBaseSolarKwh) * acEff / packKwh) * 100.0
-				planSoC = math.Min(float64(targetSoC), startSoC+addedPct)
+				planSoC = math.Min(planTargetSoC, startSoC+addedPct)
 			}
 		} else if d.Date == targetDateStr {
-			planSoC = math.Max(planSoC, float64(targetSoC))
+			planSoC = math.Max(planSoC, planTargetSoC)
 		} else {
 			planSoC = math.Max(10.0, planSoC-drivePct)
 		}
