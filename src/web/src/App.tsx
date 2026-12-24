@@ -193,6 +193,10 @@ export default function App() {
             }
       const sched = await api.dispatchBmsSchedule(payload)
       setBmsData({ ...bmsData, schedule: sched })
+      if (action === 'cancel' || action === 'restore') {
+        setBmsTripInput('')
+        void loadBms('', bmsSentrySim, bmsDrivingSim, bmsTargetSoc)
+      }
       flashBms(sched.last_webhook_ok ? `Schedule ${action} sent to HA` : `Saved (${sched.last_webhook_err || 'HA webhook offline'})`)
     } catch (e) {
       flashBms(e instanceof Error ? e.message : 'Action failed')
