@@ -715,8 +715,8 @@ function DataCoverageCard({
   const pctLogged = odoKm > 0 ? Math.min(100, (loggedKm / odoKm) * 100) : 100
   const unloggedKm = Math.max(0, odoKm - loggedKm)
 
-  const totalSessions = economics?.lifetime_charging_sessions ?? 475
   const charges = (activities || []).filter((a) => a.kind === 'charge')
+  const totalSessions = Math.max(charges.length, economics?.lifetime_charging_sessions ?? 0)
   const pricedCharges = charges.filter((c) => c.costState === 'paid' || c.costState === 'solar' || c.costState === 'free').length
   const activeCharges = charges.filter((c) => c.costState === 'active').length
   const unpricedCharges = charges.filter((c) => c.costState === 'unknown').length
