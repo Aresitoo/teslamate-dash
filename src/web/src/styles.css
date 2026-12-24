@@ -276,6 +276,47 @@ button {
     border-color: var(--border-type-active);
     color: var(--type-active-text);
   }
+
+  /* Single continuous scroll on mobile: KpiGrid scrolls away above ActivityFeed */
+  .app-sidebar {
+    overflow-y: auto;
+    -webkit-overflow-scrolling: touch;
+  }
+  .activity-feed-list {
+    flex: 0 0 auto !important;
+    min-height: auto !important;
+    overflow-y: visible !important;
+  }
+  /* Tighten mobile header from 3 rows down to 2 rows */
+  .app-header {
+    gap: 8px 8px !important;
+    padding: calc(6px + env(safe-area-inset-top)) 10px 8px !important;
+  }
+  .header-brand-sub {
+    display: none;
+  }
+  .header-car {
+    margin-right: auto;
+  }
+  .header-ranges {
+    order: 10 !important;
+    flex: 1 1 auto !important;
+    width: auto !important;
+    min-width: 0;
+  }
+  .header-ranges button {
+    padding: 6px 8px !important;
+    font-size: 11.5px !important;
+  }
+  .header-custom {
+    order: 11;
+    flex: 0 0 auto;
+  }
+  .header-custom > button {
+    padding: 6px 9px !important;
+    font-size: 11.5px !important;
+  }
+
   .app-overlay-pane {
     position: fixed !important;
     top: calc(8px + env(safe-area-inset-top)) !important;

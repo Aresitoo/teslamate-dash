@@ -110,7 +110,7 @@ export default function ActivityFeed(p: Props) {
         </div>
       </div>
 
-      <div style={{ flex: 1, minHeight: 0, overflowY: 'auto', padding: '0 12px 8px', display: 'flex', flexDirection: 'column', gap: 3 }}>
+      <div className="activity-feed-list" style={{ flex: 1, minHeight: 0, overflowY: 'auto', padding: '0 12px 8px', display: 'flex', flexDirection: 'column', gap: 3 }}>
         {p.error && (
           <div style={{ padding: '10px 11px', fontSize: 12, color: '#e0223a', fontFamily: "'JetBrains Mono',monospace" }}>{p.error}</div>
         )}

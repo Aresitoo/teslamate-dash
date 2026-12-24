@@ -58,11 +58,11 @@ export default function Header({ cars, carId, onPickCar, range, onPickRange, app
           <svg width="12" height="14" viewBox="0 0 12 14"><polygon points="7,0 0,8 5,8 4,14 12,5 6,5" fill="#fff" /></svg>
         </div>
         <div style={{ fontWeight: 700, fontSize: 15, letterSpacing: '0.14em', color: 'var(--text-strong)' }}>
-          TESLAMATE<span style={{ color: 'var(--muted)', fontWeight: 500, marginLeft: 7 }}>DASH</span>
+          TESLAMATE<span className="header-brand-sub" style={{ color: 'var(--muted)', fontWeight: 500, marginLeft: 7 }}>DASH</span>
         </div>
       </div>
 
-      <div ref={carsRef} style={{ position: 'relative' }}>
+      <div ref={carsRef} className="header-car" style={{ position: 'relative' }}>
         <div
           onClick={() => cars.length > 1 && setShowCars((v) => !v)}
           style={{ display: 'flex', alignItems: 'center', gap: 9, padding: '6px 12px', background: 'var(--chip)', border: '1px solid var(--border-faint)', borderRadius: 10, cursor: cars.length > 1 ? 'pointer' : 'default' }}
@@ -118,7 +118,7 @@ export default function Header({ cars, carId, onPickCar, range, onPickRange, app
         ))}
       </div>
 
-      <div ref={customRef} style={{ position: 'relative' }}>
+      <div ref={customRef} className="header-custom" style={{ position: 'relative' }}>
         <button
           onClick={() => setShowCustom((v) => !v)}
           style={{
