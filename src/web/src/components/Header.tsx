@@ -52,7 +52,7 @@ export default function Header({ cars, carId, onPickCar, range, onPickRange, app
   const segBase: React.CSSProperties = { fontSize: 12, border: 'none', borderRadius: 8, padding: '7px 15px', cursor: 'pointer' }
 
   return (
-    <header style={{ flex: '0 0 auto', height: 62, display: 'flex', alignItems: 'center', gap: 22, padding: '0 20px', background: 'var(--panel)', borderBottom: '1px solid var(--border)', zIndex: 20, position: 'relative' }}>
+    <header className="app-header">
       <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
         <div style={{ width: 26, height: 26, borderRadius: 8, background: '#e0223a', display: 'flex', alignItems: 'center', justifyContent: 'center', boxShadow: '0 2px 10px rgba(224,34,58,0.4)' }}>
           <svg width="12" height="14" viewBox="0 0 12 14"><polygon points="7,0 0,8 5,8 4,14 12,5 6,5" fill="#fff" /></svg>
@@ -99,9 +99,9 @@ export default function Header({ cars, carId, onPickCar, range, onPickRange, app
         )}
       </div>
 
-      <div style={{ flex: 1 }} />
+      <div className="header-spacer" />
 
-      <div style={{ display: 'flex', alignItems: 'center', gap: 2, background: 'var(--chip)', border: '1px solid var(--border-faint)', borderRadius: 11, padding: 3 }}>
+      <div className="header-ranges">
         {RANGES.map(([key, label]) => (
           <button
             key={key}

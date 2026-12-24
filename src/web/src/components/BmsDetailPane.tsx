@@ -365,11 +365,11 @@ export default function BmsDetailPane({
 
   return (
     <div
-      className="panel-anim"
+      className="panel-anim app-overlay-pane"
       style={{
         position: 'absolute',
         top: 14,
-        left: 14,
+        left: 414,
         bottom: 14,
         width: 436,
         zIndex: 6,

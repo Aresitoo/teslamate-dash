@@ -78,7 +78,17 @@ export default function App() {
   }
   const [selected, setSelected] = useState<string[]>([])
   const [bmsActive, setBmsActive] = useState(false)
-  const [bmsPaneTab, setBmsPaneTab] = useState<'session' | 'forecast' | 'manual' | 'settings' | null>(null)
+  const urlParams = typeof window !== 'undefined' ? new URLSearchParams(window.location.search) : null
+  const qpView = urlParams?.get('view')
+  const qpPane = urlParams?.get('pane')
+  const initialView: 'telemetry' | 'economics' | 'insights' =
+    qpView === 'bms' ? 'insights' : qpView === 'economics' ? 'economics' : 'telemetry'
+  const initialInsightTab: 'scatter' | 'sources' | 'coverage' | 'standby' | 'bms' =
+    qpView === 'bms' ? 'bms' : 'sources'
+  const initialPane: 'session' | 'forecast' | 'manual' | 'settings' | null =
+    qpPane === 'session' || qpPane === 'forecast' || qpPane === 'manual' || qpPane === 'settings' ? qpPane : null
+  const [mobileView, setMobileView] = useState<'dashboard' | 'map'>('dashboard')
+  const [bmsPaneTab, setBmsPaneTab] = useState<'session' | 'forecast' | 'manual' | 'settings' | null>(initialPane)
   const [bmsData, setBmsData] = useState<BmsCalibrationResponse | null>(null)
   const [bmsLoading, setBmsLoading] = useState(false)
   const [bmsErr, setBmsErr] = useState<string | null>(null)
@@ -338,7 +348,7 @@ export default function App() {
         if (typeFilter === 'charge' && a.kind !== 'charge') return false
         if (hideHomeDest && a.kind === 'charge' && (a.category === 'home' || a.category === 'destination'))
           return false
-        if (hideZeroKwh && a.kind === 'charge' && a.costState !== 'active' && (a.kWh ?? 0) === 0 && (a.durMin ?? 0) <= 2)
+        if (hideZeroKwh && a.kind === 'charge' && a.costState !== 'active' && (a.kWh ?? 0) === 0)
           return false
         return true
       }),
@@ -409,7 +419,7 @@ export default function App() {
   }
 
   return (
-    <div style={{ height: '100vh', width: '100%', display: 'flex', flexDirection: 'column', background: 'var(--bg)', overflow: 'hidden' }}>
+    <div className="app-shell">
       <Header
         cars={cars}
         carId={carId}
@@ -425,8 +435,8 @@ export default function App() {
         onToggleTheme={() => setTheme((t) => (t === 'dark' ? 'light' : 'dark'))}
       />
 
-      <div style={{ flex: 1, display: 'flex', minHeight: 0 }}>
-        <aside style={{ flex: '0 0 auto', width: 400, background: 'var(--panel)', borderRight: '1px solid var(--border)', display: 'flex', flexDirection: 'column', minHeight: 0 }}>
+      <div className="app-main" data-mobile-view={mobileView}>
+        <aside className="app-sidebar">
           <KpiGrid
             summary={summary}
             lifetimeSummary={lifetimeSummary}
@@ -435,6 +445,8 @@ export default function App() {
             label={rangeLabel(range, applied.from, applied.to, activities)}
             activities={activities}
             onSelectActivity={handleSelectActivity}
+            initialView={initialView}
+            initialInsightTab={initialInsightTab}
             onFilterUnpriced={() => {
               setTypeFilter('charge')
               setHideZeroKwh(false)
@@ -509,6 +521,7 @@ export default function App() {
           )}
         </aside>
 
+        <div className="app-map-wrap">
         <MapView
           ref={mapRef}
           styleUrl={config.map_style_url}
@@ -523,7 +536,8 @@ export default function App() {
           detailId={detailId}
           panelOpen={panelOpen}
           onOpenDetail={openDetail}
-        >
+        />
+        </div>
           {bmsPaneTab != null && bmsData != null && detailId == null && (
             <BmsDetailPane
               data={bmsData}
@@ -562,9 +576,27 @@ export default function App() {
               selectedIds={selected}
             />
           )}
-        </MapView>
       </div>
 
+      <nav className="mobile-view-toggle" aria-label="View switch">
+        <button
+          type="button"
+          data-active={mobileView === 'dashboard'}
+          onClick={() => setMobileView('dashboard')}
+        >
+          Dashboard
+        </button>
+        <button
+          type="button"
+          data-active={mobileView === 'map'}
+          onClick={() => {
+            setMobileView('map')
+            requestAnimationFrame(() => window.dispatchEvent(new Event('resize')))
+          }}
+        >
+          Map
+        </button>
+      </nav>
     </div>
   )
 }

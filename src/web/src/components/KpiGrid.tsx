@@ -16,6 +16,8 @@ type Props = {
   activities?: Activity[]
   onSelectActivity?: (id: string) => void
   onFilterUnpriced?: () => void
+  initialView?: 'telemetry' | 'economics' | 'insights'
+  initialInsightTab?: 'scatter' | 'sources' | 'coverage' | 'standby' | 'bms'
   carId?: number | null
   win?: Window
   onBmsActiveChange?: (active: boolean) => void
@@ -953,9 +955,9 @@ function StandbyDrainPanel({ standby, loading }: { standby: StandbyDrain | null;
   )
 }
 
-export default function KpiGrid({ summary, lifetimeSummary, economics, units, label, activities, onSelectActivity, onFilterUnpriced, carId, win, onBmsActiveChange, bmsState }: Props) {
-  const [view, setView] = useState<'telemetry' | 'economics' | 'insights'>('telemetry')
-  const [insightTab, setInsightTab] = useState<'scatter' | 'sources' | 'coverage' | 'standby' | 'bms'>('sources')
+export default function KpiGrid({ summary, lifetimeSummary, economics, units, label, activities, onSelectActivity, onFilterUnpriced, initialView, initialInsightTab, carId, win, onBmsActiveChange, bmsState }: Props) {
+  const [view, setView] = useState<'telemetry' | 'economics' | 'insights'>(initialView ?? 'telemetry')
+  const [insightTab, setInsightTab] = useState<'scatter' | 'sources' | 'coverage' | 'standby' | 'bms'>(initialInsightTab ?? 'sources')
   const [standby, setStandby] = useState<StandbyDrain | null>(null)
   const [loadingStandby, setLoadingStandby] = useState(false)
 

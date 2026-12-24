@@ -149,8 +149,8 @@ export default function DetailPanel({ id, units, economics, onClose, onPrev, onN
 
   return (
     <div
-      className="panel-anim"
-      style={{ position: 'absolute', top: 14, left: 14, bottom: 14, width: 366, zIndex: 6, background: 'var(--panel)', border: '1px solid var(--border-chip)', borderRadius: 18, boxShadow: '0 24px 60px rgba(0,0,0,0.5)', display: 'flex', flexDirection: 'column', overflow: 'hidden' }}
+      className="panel-anim app-overlay-pane"
+      style={{ position: 'absolute', top: 14, left: 414, bottom: 14, width: 366, zIndex: 6, background: 'var(--panel)', border: '1px solid var(--border-chip)', borderRadius: 18, boxShadow: '0 24px 60px rgba(0,0,0,0.5)', display: 'flex', flexDirection: 'column', overflow: 'hidden' }}
     >
       <div style={{ flex: '0 0 auto', display: 'flex', alignItems: 'center', gap: 12, padding: '16px 16px 14px', borderBottom: '1px solid var(--border)' }}>
         <button onClick={onClose} title={loc('close')} style={{ ...navBtn, width: 34, height: 34, borderRadius: 10 }}>
