@@ -104,9 +104,22 @@ export function BmsCalibrationPanel({
     Boolean(data.schedule.solar_start_iso) &&
     !Number.isNaN(new Date(data.schedule.solar_start_iso).getTime()) &&
     Date.now() >= new Date(data.schedule.solar_start_iso).getTime()
-  const isRunningSession = activeSched && (data.v2c?.charging || data.v2c?.paused || pastSolarStart)
-  const isAutoPaused = Boolean(data.v2c?.paused) && !data.schedule.paused
-  const isPausedAny = Boolean(data.schedule.paused || data.v2c?.paused)
+  const isScheduledFuture = activeSched && !pastSolarStart
+  const isRunningSession = activeSched
+  const isAutoPaused = pastSolarStart && Boolean(data.v2c?.paused) && !data.schedule.paused
+  const isPausedAny = Boolean(data.schedule.paused) || (pastSolarStart && Boolean(data.v2c?.paused))
+  const isActuallyCharging = activeSched && pastSolarStart && !isPausedAny
+  const dotColor = isActuallyCharging ? '#34d399' : isPausedAny ? '#fbbf24' : '#60a5fa'
+  const cardBorder = isActuallyCharging ? '1px solid #10b98155' : isPausedAny ? '1px solid #f59e0b55' : '1px solid #3b82f655'
+  const statusTitle = isScheduledFuture
+    ? ((data.schedule.target_soc || 100) < 100 ? 'Charge Scheduled' : 'Calibration Scheduled')
+    : isAutoPaused
+      ? 'Charge Paused (Solar)'
+      : data.schedule.paused
+        ? 'Charge Paused'
+        : (data.schedule.target_soc || 100) < 100
+          ? 'Charge Running'
+          : 'Calibration Running'
   const isCalibratedIdle = (data.status === 'calibrated' || data.status === 'optimal') && !tripInput && !activeSched && targetSoc >= 100
   const maxSol = Math.max(18, ...data.days.map((d) => d.solcast_kwh))
 
@@ -250,12 +263,15 @@ export function BmsCalibrationPanel({
 
       {/* Main Coach Card: Live Progress / Calibrated Countdown / Proposal */}
       {isRunningSession ? (
-        <div style={{ padding: '12px 14px', borderRadius: 12, background: 'var(--card)', border: isPausedAny ? '1px solid #f59e0b55' : '1px solid #10b98155' }}>
+        <div style={{ padding: '12px 14px', borderRadius: 12, background: 'var(--card)', border: cardBorder }}>
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 9 }}>
             <div style={{ display: 'flex', alignItems: 'center', gap: 7 }}>
-              <span style={{ width: 8, height: 8, borderRadius: 99, background: isPausedAny ? '#fbbf24' : '#34d399', boxShadow: isPausedAny ? '0 0 8px #f59e0b' : '0 0 8px #34d399' }} />
+              <span
+                className={isActuallyCharging ? 'bms-dot-pulse' : undefined}
+                style={{ width: 8, height: 8, borderRadius: 99, background: dotColor, boxShadow: `0 0 8px ${dotColor}` }}
+              />
               <span style={{ fontSize: 12.5, fontWeight: 700, color: 'var(--text-strong)' }}>
-                {isAutoPaused ? 'Charge Paused (Solar)' : data.schedule.paused ? 'Charge Paused' : (data.schedule.target_soc || 100) < 100 ? 'Charge Running' : 'Calibration Running'}
+                {statusTitle}
               </span>
             </div>
             <button

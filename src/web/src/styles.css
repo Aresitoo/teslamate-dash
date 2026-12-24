@@ -328,3 +328,19 @@ button {
     z-index: 50 !important;
   }
 }
+
+.bms-dot-pulse {
+  animation: bmsDotPulse 2.2s ease-in-out infinite;
+}
+@keyframes bmsDotPulse {
+  0%, 100% {
+    opacity: 1;
+    transform: scale(1);
+    box-shadow: 0 0 6px #34d399;
+  }
+  50% {
+    opacity: 0.45;
+    transform: scale(0.88);
+    box-shadow: 0 0 14px #34d399;
+  }
+}
