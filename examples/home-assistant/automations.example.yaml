@@ -1,0 +1,89 @@
+# Example Home Assistant automations for the Charge Planner & BMS Calibration loop.
+# Replace every <REPLACE_...> entity ID with your own sensors/switches.
+#
+# Two parts:
+#   1. Webhook receiver: reacts when you tap Accept / Pause / Resume / Cancel in the dashboard.
+#   2. Periodic solar/grid guard (every 15 min): pauses on excessive grid import during P1/P2
+#      and resumes once solar export comes back, with a 20-minute anti-flap cooldown.
+
+- id: teslamate_bms_webhook_receiver
+  alias: "TeslaMate Charge Planner Webhook"
+  mode: queued
+  trigger:
+    - platform: webhook
+      webhook_id: teslamate_bms_schedule
+      allowed_methods:
+        - POST
+      local_only: true
+  action:
+    - choose:
+        - conditions: "{{ trigger.json.action == 'pause' }}"
+          sequence:
+            - service: switch.turn_on
+              target:
+                entity_id: switch.<REPLACE_EVSE_PAUSE_SESSION>
+        - conditions: "{{ trigger.json.action == 'resume' }}"
+          sequence:
+            - service: switch.turn_off
+              target:
+                entity_id: switch.<REPLACE_EVSE_PAUSE_SESSION>
+        - conditions: "{{ trigger.json.action == 'cancel' or trigger.json.action == 'restore' }}"
+          sequence:
+            - service: select.select_option
+              target:
+                entity_id: select.<REPLACE_EVSE_PROFILE>
+              data:
+                option: "FV + Min"
+            - service: number.set_value
+              target:
+                entity_id: number.<REPLACE_CAR_CHARGE_LIMIT>
+              data:
+                value: 50
+            - service: switch.turn_off
+              target:
+                entity_id: switch.<REPLACE_EVSE_PAUSE_SESSION>
+        - conditions: "{{ trigger.json.action == 'accept' }}"
+          sequence:
+            - service: number.set_value
+              target:
+                entity_id: number.<REPLACE_CAR_CHARGE_LIMIT>
+              data:
+                value: "{{ trigger.json.target_soc | default(60) | int }}"
+
+- id: teslamate_bms_solar_grid_guard
+  alias: "TeslaMate Solar & Tariff Guard (15m)"
+  mode: single
+  trigger:
+    - platform: time_pattern
+      minutes: "/15"
+  variables:
+    # NOTE: Add EV charge power if your main Shelly clamp excludes the EV breaker.
+    true_grid_w: >-
+      {{ (states('sensor.<REPLACE_GRID_CLAMP_W>') | float(0))
+         + (states('sensor.<REPLACE_EVSE_POWER_W>') | float(0)) }}
+    pv_w: "{{ states('sensor.<REPLACE_PV_POWER_W>') | float(0) }}"
+    ev_paused: "{{ is_state('switch.<REPLACE_EVSE_PAUSE_SESSION>', 'on') }}"
+    period: "{{ state_attr('sensor.<REPLACE_TARIFF_SENSOR>', 'Period') | default('P3') }}"
+    pause_threshold_w: >-
+      {% if period == 'P1' %}650{% elif period == 'P2' %}900{% else %}99999{% endif %}
+    cooldown_ok: >-
+      {{ (now() - states.switch.<REPLACE_EVSE_PAUSE_SESSION>.last_changed).total_seconds() >= 1200 }}
+  condition:
+    - condition: template
+      value_template: "{{ cooldown_ok }}"
+  action:
+    - choose:
+        # Pause if importing above tariff break-even threshold, or PV dropped below 600W
+        - conditions: >-
+            {{ not ev_paused and (true_grid_w > (pause_threshold_w | float) or pv_w < 600) }}
+          sequence:
+            - service: switch.turn_on
+              target:
+                entity_id: switch.<REPLACE_EVSE_PAUSE_SESSION>
+        # Resume once exporting cleanly (or strong PV + export)
+        - conditions: >-
+            {{ ev_paused and (true_grid_w < -1200 or (pv_w > 1900 and true_grid_w < -800)) }}
+          sequence:
+            - service: switch.turn_off
+              target:
+                entity_id: switch.<REPLACE_EVSE_PAUSE_SESSION>

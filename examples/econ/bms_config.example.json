@@ -1,0 +1,17 @@
+{
+  "icp_limit_kw": 4.1,
+  "house_base_watts": 600,
+  "fv_min_base_watts": 1250,
+  "cadence_days": 30,
+  "routine_interval_days": 30,
+  "deep_interval_days": 90,
+  "deep_soc_target": 20,
+  "max_idle_hours_at_100": 2,
+  "ac_efficiency_pct": 90.9,
+  "use_learned_profile": true,
+  "use_custom_prices": false,
+  "price_p1": 0.171,
+  "price_p2": 0.104,
+  "price_p3": 0.08,
+  "trip_target_iso": ""
+}

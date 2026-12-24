@@ -1,0 +1,43 @@
+# Setup Prompt for an AI Assistant (Claude, ChatGPT, OpenCode, Antigravity)
+
+Copy and paste the block below into your coding agent with access to your server and Home Assistant:
+
+---
+
+```text
+Set up the custom TeslaMate Dash (including the Charge Planner and BMS calibration view)
+from the `areslab-prod` branch of https://github.com/Aresitoo/teslamate-dash.
+
+Follow these steps and ask me for confirmation before editing any files, containers, or HA automations:
+
+1. Inspect my existing TeslaMate `docker-compose.yml` to find the database service name,
+   database credentials variable names, Docker network, and host timezone.
+2. Add the `dash` service from `examples/docker-compose.dash.yml` (port 4001, volume `./econ:/econ:rw`).
+3. Create `./econ/` and copy `examples/econ/*.example.json` without the `.example` suffix.
+4. Discover my Home Assistant entities for:
+   - Solar PV power (W) and daily Solcast forecast sensors (if installed)
+   - Main grid clamp power (W) — verify empirically whether it includes or excludes the EV circuit
+   - Weather forecast entity (e.g. AEMET or Met.no)
+   - Electricity tariff sensor (hourly price + P1/P2/P3 period attribute, if applicable)
+   - EVSE charger power (W), pause switch, charging/connected binary sensors, profile select, intensity number
+   - Car charge limit number and sentry mode switch
+   - Optional: fuel price sensor for the Economics tab
+5. Show me the entity mapping and confirm it with me before writing `.env` or scripts.
+6. Adapt `examples/scripts/update_teslamate_solar.example.py` and
+   `examples/scripts/update_teslamate_economics.example.py` to my entities, and propose cron entries
+   (every 5 min for solar.json, hourly for economics.json).
+7. Adapt `examples/home-assistant/automations.example.yaml` with my confirmed entity IDs and propose
+   adding it to Home Assistant. Make sure the pause/resume guard uses true grid import (adding EV
+   power if my grid clamp excludes the EV breaker), checks `pause_session == 'off'` and
+   `charge_power > 50 W` instead of trusting a sticky charging binary sensor, and keeps a 20-minute
+   cooldown to avoid relay flapping.
+8. Optional: if I give you a Telegram bot token, chat ID, and topic ID, wire lifecycle notifications
+   (Planned, Started, Paused, Resumed, Completed, Cancelled) with deep links to
+   `/?view=charge` and `/?view=charge&pane=session`.
+9. Build and start the `dash` container, wait ~5 seconds, and verify HTTP 200 on:
+   - `/api/summary`
+   - `/api/economics`
+   - `/api/calibration?target_soc=60`
+   - `/api/bms-live`
+10. Summarize what you changed and note anything you did not verify.
+```

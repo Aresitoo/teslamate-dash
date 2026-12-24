@@ -1,0 +1,31 @@
+{
+  "updated_at": "2026-01-01T00:00:00+01:00",
+  "source": "example",
+  "live": {
+    "grid_w": 0,
+    "pv_w": 0,
+    "home_base_w": 600
+  },
+  "tariff": {
+    "current_price": 0.08,
+    "current_period": "P3",
+    "p1_peak": 0.171,
+    "p2_flat": 0.104,
+    "p3_valley": 0.08,
+    "hourly_prices": [
+      0.08, 0.08, 0.08, 0.08, 0.08, 0.08, 0.08, 0.08,
+      0.104, 0.104, 0.171, 0.171, 0.171, 0.171, 0.104, 0.104,
+      0.104, 0.104, 0.171, 0.171, 0.171, 0.171, 0.104, 0.104
+    ]
+  },
+  "v2c": {
+    "profile": "FV + Min",
+    "paused": false,
+    "connected": false,
+    "charging": false,
+    "max_intensity_a": 29,
+    "car_charge_limit": 80,
+    "sentry_mode": false
+  },
+  "forecasts": []
+}

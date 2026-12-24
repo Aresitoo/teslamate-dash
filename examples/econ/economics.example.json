@@ -1,0 +1,22 @@
+{
+  "generated_at": "2026-01-01T00:00:00+00:00",
+  "price_source": "live",
+  "fuel_price_gasolina_95": 1.49,
+  "fuel_price_updated_at": "2026-01-01T00:00:00+00:00",
+  "odometer_km": 0,
+  "lifetime_charging_cost_eur": 0,
+  "lifetime_energy_added_kwh": 0,
+  "lifetime_charging_sessions": 0,
+  "currency": "EUR",
+  "baselines": {
+    "compact": 4.5,
+    "saloon": 6.0,
+    "suv": 7.5
+  },
+  "default_baseline": "saloon",
+  "vehicle": {
+    "gross_price": 0,
+    "grants": 0,
+    "net_price": 0
+  }
+}

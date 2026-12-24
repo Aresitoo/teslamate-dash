@@ -1,0 +1,32 @@
+# Drop-in service block to add to your existing TeslaMate docker-compose.yml
+# Or run standalone alongside your TeslaMate stack on the same Docker network.
+#
+# Quick start:
+#   1. Copy examples/.env.example to .env next to your docker-compose.yml and fill it in.
+#   2. Copy examples/econ/*.example.json into ./econ/ (drop the .example part).
+#   3. Run: docker compose up -d --build dash
+#   4. Open http://<your-server-ip>:4001/  (or http://<your-server-ip>:4001/?view=charge)
+
+services:
+  dash:
+    build:
+      context: .
+      dockerfile: docker/Dockerfile
+    image: teslamate-dash:custom
+    restart: unless-stopped
+    depends_on:
+      database:
+        condition: service_healthy
+    environment:
+      - DATABASE_HOST=database
+      - DATABASE_USER=${DATABASE_USER:-teslamate}
+      - DATABASE_PASS=${DATABASE_PASS}
+      - DATABASE_NAME=${DATABASE_NAME:-teslamate}
+      - TC_UNITS=${TC_UNITS:-km}
+      # Optional: Home Assistant webhook triggered when you Accept / Pause / Resume / Cancel a plan
+      - HA_WEBHOOK_URL=${HA_WEBHOOK_URL:-}
+    ports:
+      - "${DASH_PORT:-4001}:4001"
+    volumes:
+      # Shared folder read by the dashboard and written by your host cron scripts
+      - ./econ:/econ:rw

@@ -711,8 +711,8 @@ function DataCoverageCard({
   activities?: Activity[]
   onFilterUnpriced?: () => void
 }) {
-  const odoKm = economics?.odometer_km ?? 15859.49
-  const loggedKm = lifetimeSummary?.distance_km ?? summary?.distance_km ?? 15212.15
+  const odoKm = economics?.odometer_km ?? 0
+  const loggedKm = lifetimeSummary?.distance_km ?? summary?.distance_km ?? 0
   const pctLogged = odoKm > 0 ? Math.min(100, (loggedKm / odoKm) * 100) : 100
   const unloggedKm = Math.max(0, odoKm - loggedKm)
 
@@ -985,7 +985,7 @@ export default function KpiGrid({ summary, lifetimeSummary, economics, units, la
   const gasPrice = economics?.fuel_price_gasolina_95 ?? 1.569
   const baselines = economics?.baselines ?? { compact: 4.5, saloon: 6.0, suv: 7.5 }
   const baselineL = baselines[baseline] ?? 6.0
-  const vehicleNetPrice = economics?.vehicle?.net_price ?? 27900.0
+  const vehicleNetPrice = economics?.vehicle?.net_price ?? 0
 
   // For all-time view, use true vehicle odometer from positions/HA if available
   const isAllTime = !s?.deltas
