@@ -685,7 +685,13 @@ func buildBmsCalibration(facts BmsDbFacts, cfg BmsConfig, solar SolarData, sched
 				score += days[i-1].SolcastKwh * 1.1
 			}
 			score += math.Min(30.0, driveKm*0.6)
-			score -= socPenalty * 0.9
+			if targetSoC >= 100 {
+				// Deep-drain target only matters for 100% BMS calibrations
+				score -= socPenalty * 0.9
+			} else {
+				// For partial top-ups, prefer the soonest equally good sunny P3 window
+				score -= float64(i) * 1.5
+			}
 			// In Normal (driving) mode, avoid letting a partial charge wait if SoC drops below 20%
 			if targetSoC < 100 && drivingMode != "parked" && prevSoC < 20.0 {
 				score -= 120.0 + (20.0-prevSoC)*5.0
