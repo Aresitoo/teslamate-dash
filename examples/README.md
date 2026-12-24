@@ -40,6 +40,16 @@ If you only want the UI (Telemetry, Economics, Insights, mobile layout, map, tri
 
 On phone screens, the bottom bar gives you `Dashboard`, `Charge`, and `Map`. You can install it to your home screen from Chrome/Safari as a PWA.
 
+## Prerequisites for Option B (Full Charge Planner)
+
+Option A (dashboard only) only needs **TeslaMate + Docker**.
+
+For Option B (automatic scheduling, solar/tariff pause/resume, and BMS calibration), you also need:
+
+- **A controllable EV charger in Home Assistant** (for example V2C Trydan, Wallbox, OpenEVSE, or similar) exposing charge power (`W`), pause/resume, and ideally dynamic solar mode and max amps. Without one, the planner still shows proposals but cannot start, pause, or stop charging.
+- **A way to control the car's charge limit from Home Assistant**, for example **Tesla BLE** (local and free, no API cost), Tesla Fleet API, or Tessie. Sentry mode status is optional but improves drain projections.
+- **Grid & PV sensors in Home Assistant** (main grid clamp + solar inverter + optional Solcast forecast).
+
 ## Option B: Full Charge Planner + BMS Calibration
 
 To drive the live planner, solar estimates, tariff math, and pause/resume guard, connect three extra pieces:

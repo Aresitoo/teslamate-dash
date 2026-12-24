@@ -40,6 +40,16 @@ Si solo quieres la interfaz (Telemetría, Economía, Insights, vista móvil, map
 
 En móvil tienes la barra inferior con `Dashboard`, `Charge` y `Map`. Puedes añadirla a la pantalla de inicio desde Chrome o Safari como PWA.
 
+## Requisitos para la Opción B (Planificador completo)
+
+La Opción A (solo dashboard) solo necesita **TeslaMate + Docker**.
+
+Para la Opción B (planificación automática, pausar/reanudar según sol y tarifa, y calibración BMS), además necesitas:
+
+- **Un cargador controlable desde Home Assistant** (por ejemplo V2C Trydan, Wallbox, OpenEVSE o similar) que exponga potencia de carga (`W`), pausar/reanudar y, si es posible, modo solar dinámico y amperios máximos. Sin esto, el planificador puede calcular propuestas pero no controlar la carga.
+- **Una forma de cambiar el límite de carga del coche desde Home Assistant**, por ejemplo **Tesla BLE** (local y gratis, sin pagar API), Tesla Fleet API o Tessie. El estado del modo Centinela es opcional, pero mejora las estimaciones de descarga.
+- **Sensores de red y producción solar en Home Assistant** (pinza de red + inversor solar + Solcast opcional).
+
 ## Opción B: Planificador completo + calibración BMS
 
 Para tener previsión solar, cálculo de tarifa, control del cargador y guardia de importación, añade estos cuatro pasos:
