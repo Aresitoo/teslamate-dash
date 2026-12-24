@@ -77,7 +77,6 @@ export default function App() {
     }, 2800)
   }
   const [selected, setSelected] = useState<string[]>([])
-  const [bmsActive, setBmsActive] = useState(false)
   const urlParams = typeof window !== 'undefined' ? new URLSearchParams(window.location.search) : null
   const qpView = urlParams?.get('view')
   const qpPane = urlParams?.get('pane')
@@ -87,6 +86,7 @@ export default function App() {
     qpView === 'bms' ? 'bms' : 'sources'
   const initialPane: 'session' | 'forecast' | 'manual' | 'settings' | null =
     qpPane === 'session' || qpPane === 'forecast' || qpPane === 'manual' || qpPane === 'settings' ? qpPane : null
+  const [bmsActive, setBmsActive] = useState(qpView === 'bms')
   const [mobileView, setMobileView] = useState<'dashboard' | 'map'>('dashboard')
   const [bmsPaneTab, setBmsPaneTab] = useState<'session' | 'forecast' | 'manual' | 'settings' | null>(initialPane)
   const [bmsData, setBmsData] = useState<BmsCalibrationResponse | null>(null)
