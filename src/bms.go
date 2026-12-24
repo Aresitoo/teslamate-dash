@@ -421,13 +421,34 @@ func parseTripTarget(raw string, loc *time.Location) (time.Time, bool) {
 
 // estDailySolarSurplus estimates net PV kWh available to the car across 10:00..16:00
 // after subtracting the learned daytime house load (laundry, dryer, cooking, boiler).
+// easterSunday computes Western Easter Sunday (Anonymous Gregorian Computus).
+func easterSunday(year int) time.Time {
+	a := year % 19
+	b := year / 100
+	c := year % 100
+	d := b / 4
+	e := b % 4
+	f := (b + 8) / 25
+	g := (b - f + 1) / 3
+	h := (19*a + b - d - g + 15) % 30
+	i := c / 4
+	k := c % 4
+	l := (32 + 2*e + 2*i - h - k) % 7
+	m := (a + 11*h + 22*l) / 451
+	month := time.Month((h + l - 7*m + 114) / 31)
+	day := ((h + l - 7*m + 114) % 31) + 1
+	return time.Date(year, month, day, 0, 0, 0, 0, time.UTC)
+}
+
 func isSpanishHoliday(t time.Time) bool {
 	md := t.Format("01-02")
 	switch md {
 	case "01-01", "01-06", "05-01", "08-15", "10-12", "11-01", "12-06", "12-08", "12-25":
 		return true
 	}
-	return false
+	// Movable national holiday: Good Friday (Viernes Santo = Easter Sunday - 2 days)
+	goodFriday := easterSunday(t.Year()).AddDate(0, 0, -2)
+	return md == goodFriday.Format("01-02")
 }
 
 func daytimeGridRate(t time.Time, tariff SolarTariff) float64 {
@@ -930,7 +951,15 @@ func buildBmsCalibration(facts BmsDbFacts, cfg BmsConfig, solar SolarData, sched
 		}
 		if remainingGridKwh <= 0.2 {
 			if solarDaysUsed > 1 {
-				advice = append(advice, fmt.Sprintf("%d. Pauses on Grid import (>900W) or low PV (<600W); resumes on export (<-1200W) or PV >1900W & export <-800W (20m cooldown, no overnight drain) until %d%% around %s.", stepNum, targetSoC, chargeEnd.Format("Mon 15:04")))
+				p1LimW := 650
+				if tariff.P1Peak > 0 && tariff.P3Valley > 0 {
+					p1LimW = int(math.Round(math.Min(900, 1390.0*tariff.P3Valley/tariff.P1Peak)))
+				}
+				p2LimW := 900
+				if tariff.P2Flat > 0 && tariff.P3Valley > 0 {
+					p2LimW = int(math.Round(math.Min(900, 1390.0*tariff.P3Valley/tariff.P2Flat)))
+				}
+				advice = append(advice, fmt.Sprintf("%d. Pauses on Grid import (P1 >%dW · P2 >%dW) or low PV (<600W); resumes on export (<-1200W) or PV >1900W & export <-800W (20m cooldown, no overnight drain) until %d%% around %s.", stepNum, p1LimW, p2LimW, targetSoC, chargeEnd.Format("Mon 15:04")))
 			} else {
 				advice = append(advice, fmt.Sprintf("%d. No overnight Boost needed. FV + Min finishes at %d%% around %s (tops up from grid if sun falls short).", stepNum, targetSoC, chargeEnd.Format("Mon 15:04")))
 			}
