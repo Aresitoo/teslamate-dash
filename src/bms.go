@@ -451,6 +451,47 @@ func isSpanishHoliday(t time.Time) bool {
 	return md == goodFriday.Format("01-02")
 }
 
+// solarSunset returns local sunset time minus 30 minutes for Madrid/Valdemoro (40.19N, -3.68E)
+// using the NOAA solar zenith equation (90.833 deg). Avoids hardcoded 17:30 year-round.
+func solarSunset(day time.Time, loc *time.Location) time.Time {
+	const latDeg = 40.19
+	const lonDeg = -3.68
+	const offsetMins = 30.0
+
+	d := time.Date(day.Year(), day.Month(), day.Day(), 12, 0, 0, 0, loc)
+	_, tzOffsetSec := d.Zone()
+	tzHours := float64(tzOffsetSec) / 3600.0
+	n := float64(d.YearDay())
+	gamma := 2.0 * math.Pi / 365.0 * (n - 1.0)
+	eqtime := 229.18 * (0.000075 + 0.001868*math.Cos(gamma) - 0.032077*math.Sin(gamma) -
+		0.014615*math.Cos(2*gamma) - 0.040849*math.Sin(2*gamma))
+	decl := 0.006918 - 0.399912*math.Cos(gamma) + 0.070257*math.Sin(gamma) -
+		0.006758*math.Cos(2*gamma) + 0.000907*math.Sin(2*gamma) -
+		0.002697*math.Cos(3*gamma) + 0.00148*math.Sin(3*gamma)
+
+	latRad := latDeg * math.Pi / 180.0
+	cosHa := (math.Cos(90.833*math.Pi/180.0)/(math.Cos(latRad)*math.Cos(decl))) - math.Tan(latRad)*math.Tan(decl)
+	if cosHa < -1 {
+		cosHa = -1
+	} else if cosHa > 1 {
+		cosHa = 1
+	}
+	haDeg := math.Acos(cosHa) * 180.0 / math.Pi
+	// Solar sunset in local minutes past midnight
+	sunsetUTC := 720.0 - 4.0*(lonDeg-haDeg) - eqtime
+	sunsetLocal := sunsetUTC + tzHours*60.0 - offsetMins
+	totalMins := int(math.Round(sunsetLocal))
+	h := totalMins / 60
+	m := totalMins % 60
+	if h < 15 {
+		h, m = 15, 0
+	}
+	if h > 22 {
+		h, m = 22, 0
+	}
+	return time.Date(day.Year(), day.Month(), day.Day(), h, m, 0, 0, loc)
+}
+
 func daytimeGridRate(t time.Time, tariff SolarTariff) float64 {
 	if t.Weekday() == time.Saturday || t.Weekday() == time.Sunday || isSpanishHoliday(t) {
 		return tariff.P3Valley
@@ -764,7 +805,7 @@ func buildBmsCalibration(facts BmsDbFacts, cfg BmsConfig, solar SolarData, sched
 		tFc := solarByDate[tDayStr]
 		tSurplus, tHouse := estDailySolarSurplus(tFc, learnerFile.HourlyBaseKw, cfg.UseLearnedProfile)
 		tStart := time.Date(targetTime.Year(), targetTime.Month(), targetTime.Day(), 10, 30, 0, 0, loc)
-		tSunset := time.Date(targetTime.Year(), targetTime.Month(), targetTime.Day(), 17, 30, 0, 0, loc)
+		tSunset := solarSunset(targetTime, loc)
 		sameDayEnd := tSunset
 		if hasTrip && targetTime.Before(sameDayEnd) {
 			sameDayEnd = targetTime
@@ -798,8 +839,13 @@ func buildBmsCalibration(facts BmsDbFacts, cfg BmsConfig, solar SolarData, sched
 			if chargeEnd.After(tSunset) {
 				chargeEnd = tSunset
 			}
-			targetTime = chargeEnd
-			boostStart = chargeEnd
+			if !hasTrip {
+				targetTime = tSunset
+				boostStart = tSunset
+			} else {
+				targetTime = chargeEnd
+				boostStart = chargeEnd
+			}
 		} else {
 			// Multi-day (up to 3 days) solar + FV+Min harvest leading up to chargeEnd, then P3 Boost for any remainder.
 			anchorDay := chargeEnd.AddDate(0, 0, -1)
@@ -811,7 +857,7 @@ func buildBmsCalibration(facts BmsDbFacts, cfg BmsConfig, solar SolarData, sched
 			for offset := 0; offset < 3 && remNeed > 0.5; offset++ {
 				d := anchorDay.AddDate(0, 0, -offset)
 				dStart := time.Date(d.Year(), d.Month(), d.Day(), 10, 30, 0, 0, loc)
-				dSunset := time.Date(d.Year(), d.Month(), d.Day(), 17, 30, 0, 0, loc)
+				dSunset := solarSunset(d, loc)
 				if !dSunset.After(now) {
 					break
 				}
@@ -845,7 +891,7 @@ func buildBmsCalibration(facts BmsDbFacts, cfg BmsConfig, solar SolarData, sched
 				solarStart = earliestStart
 			} else {
 				solarStart = time.Date(anchorDay.Year(), anchorDay.Month(), anchorDay.Day(), 10, 30, 0, 0, loc)
-				sunset = time.Date(anchorDay.Year(), anchorDay.Month(), anchorDay.Day(), 17, 30, 0, 0, loc)
+				sunset = solarSunset(anchorDay, loc)
 			}
 			remainingGridKwh = math.Max(0, wallKwhNeeded-estSolarKwh-gridBaseSolarKwh)
 		}
@@ -857,7 +903,7 @@ func buildBmsCalibration(facts BmsDbFacts, cfg BmsConfig, solar SolarData, sched
 		}
 		solarForecast = solarByDate[solarDay.Format("2006-01-02")]
 		solarStart = time.Date(solarDay.Year(), solarDay.Month(), solarDay.Day(), 10, 30, 0, 0, loc)
-		sunset = time.Date(solarDay.Year(), solarDay.Month(), solarDay.Day(), 17, 30, 0, 0, loc)
+		sunset = solarSunset(solarDay, loc)
 		if solarStart.Before(chargeEnd) && sunset.After(now) {
 			surp, houseKwh := estDailySolarSurplus(solarForecast, learnerFile.HourlyBaseKw, cfg.UseLearnedProfile)
 			daytimeHouseKwh = houseKwh
