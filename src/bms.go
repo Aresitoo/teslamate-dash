@@ -990,6 +990,9 @@ func buildBmsCalibration(facts BmsDbFacts, cfg BmsConfig, solar SolarData, sched
 		solarDateStr = sched.SolarStartISO[:10]
 		targetDateStr = sched.TargetEndISO[:10]
 		planTargetSoC = float64(sched.TargetSoC)
+		for i := range days {
+			days[i].Recommended = (days[i].Date == targetDateStr)
+		}
 	}
 	for i := range days {
 		d := &days[i]
