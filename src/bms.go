@@ -1099,7 +1099,7 @@ func buildBmsCalibration(facts BmsDbFacts, cfg BmsConfig, solar SolarData, sched
 			RecommendedDate:   targetTime.Format("2006-01-02"),
 			SolarStartISO:     solarStart.Format(time.RFC3339),
 			BoostStartISO:     boostStart.Format(time.RFC3339),
-			TargetEndISO:      chargeEnd.Format(time.RFC3339),
+			TargetEndISO:      targetTime.Format(time.RFC3339),
 			TargetSoC:         targetSoC,
 			StartSoCEstimate:  startSoC,
 			DrainKwhNeeded:    math.Round(drainKwh*10) / 10,
