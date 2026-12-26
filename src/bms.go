@@ -723,7 +723,15 @@ func buildBmsCalibration(facts BmsDbFacts, cfg BmsConfig, solar SolarData, sched
 	bestIdx := 4 // fallback
 	if !hasTrip {
 		bestScore := -1e9
-		for i := 1; i < len(days); i++ {
+		startIdx := 1
+		if targetSoC < 100 && len(days) > 0 {
+			_, todaySunset := solarWindow(now, loc)
+			remSolToday := days[0].SolcastKwh - days[0].ActualKwh
+			if todaySunset.Sub(now) >= 90*time.Minute && remSolToday >= 2.5 {
+				startIdx = 0
+			}
+		}
+		for i := startIdx; i < len(days); i++ {
 			d := days[i]
 			// Next day or same-day drive usability (so battery doesn't sit at 100%)
 			driveKm := d.ProjectedDriveKm
@@ -731,7 +739,10 @@ func buildBmsCalibration(facts BmsDbFacts, cfg BmsConfig, solar SolarData, sched
 				driveKm = days[i+1].ProjectedDriveKm
 			}
 			// Prefer days after SoC naturally approaches DeepSocTarget, with weekend P3 valley + good Solcast
-			prevSoC := days[i-1].ProjectedEndSoC
+			prevSoC := float64(facts.CurrentSoC)
+			if i > 0 {
+				prevSoC = days[i-1].ProjectedEndSoC
+			}
 			socPenalty := math.Abs(prevSoC - float64(cfg.DeepSocTarget))
 			dTime, _ := time.ParseInLocation("2006-01-02", d.Date, loc)
 			score := 0.0
