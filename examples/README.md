@@ -87,9 +87,13 @@ To drive the live planner, solar estimates, tariff math, and pause/resume guard,
 
 - **100% BMS calibration:** Tracks days since the last deep discharge (`<= 20%`) and last `100%` charge. When you pick `100%`, it prefers a day after the battery drifts close to your `deep_soc_target` (default `20%`), ideally on a sunny weekend or Spanish holiday (`P3` all day).
 - **Partial top-ups (50% to 90%):** Skips the `20%` deep-drain penalty and picks the soonest good sunny/valley window instead.
+- **Dynamic solar window (`solarWindow`):** Uses NOAA sunrise/sunset math (`sunrise + 2.5h` to `sunset - 30m`) instead of fixed hours. Edit `latDeg` and `lonDeg` in `src/bms.go` for your own location.
+- **Early solar kickoff & auto-rollover:** In Home Assistant, an active partial plan starts early if strong export (`< -1200 W`, or PV `> 1900 W` and export `< -800 W`) holds for 5 minutes on the planned day. If sunset hits below `target_soc`, the plan rolls forward by 1 day to finish the next morning.
 - **Solar & grid guard:** During `P1`/`P2`, pauses if true grid import exceeds your break-even threshold (`650 W` on `P1`, `900 W` on `P2`) or PV drops below `600 W`. Resumes when exporting cleanly (`< -1200 W`, or PV `> 1900 W` and export `< -800 W`), with a 20-minute cooldown to avoid relay flapping.
+- **Departure limit reset:** Optional HA rule resets the charge limit back to `50%` 15 seconds after unplugging (while still in BLE range) when no scheduled plan is active.
 - **Spanish holidays & tariffs:** Default scoring includes Spain 2.0TD periods (`P1`/`P2`/`P3`) plus fixed national holidays and Good Friday (`Viernes Santo`). If you live elsewhere, edit `isSpanishHoliday()` and `daytimeGridRate()` in `src/bms.go`.
-- **Optional stale-session guard:** The Live Pane ignores any `end_date IS NULL` row in `charging_processes` if a newer session exists or no sample arrived in the last 30 minutes.
+- **Stale-session guard:** The Live Pane ignores any `end_date IS NULL` row in `charging_processes` if a newer session exists or no sample arrived in the last 30 minutes.
+- **Weekly advisor (optional):** A lightweight Sunday cron can compare real AC efficiency, house base load, and plan-vs-actual cost using a cheap/free model (starting in `suggest` mode for 3 weeks before graduating to clamped `auto_safe` tweaks).
 
 ## Quick verification
 

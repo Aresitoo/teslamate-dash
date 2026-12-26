@@ -87,9 +87,13 @@ Para tener previsión solar, cálculo de tarifa, control del cargador y guardia 
 
 - **Calibración BMS al 100%:** Cuenta los días desde la última descarga profunda (`<= 20%`) y la última carga al `100%`. Al pedir `100%`, busca un día tras bajar cerca de `deep_soc_target` (`20%` por defecto), priorizando fines de semana o festivos nacionales (`P3` todo el día) con buen sol.
 - **Cargas parciales (50% a 90%):** No aplica la penalización de descarga al `20%` y propone directamente la ventana solar/valle más cercana.
+- **Ventana solar dinámica (`solarWindow`):** Usa cálculo NOAA de amanecer y atardecer (`amanecer + 2,5 h` hasta `atardecer - 30 min`) en lugar de horas fijas. Ajusta `latDeg` y `lonDeg` en `src/bms.go` a tu ubicación.
+- **Arranque solar anticipado y continuación al día siguiente:** En Home Assistant, un plan parcial activo arranca antes si hay exportación clara (`< -1200 W`, o FV `> 1900 W` y exportación `< -800 W`) durante 5 minutos ese mismo día. Si llega el atardecer sin alcanzar `target_soc`, mueve el plan 1 día hacia delante para terminarlo a la mañana siguiente.
 - **Guardia solar y de tarifa:** En `P1` y `P2` pausa si la importación real supera el umbral (`650 W` en `P1`, `900 W` en `P2`) o la producción cae por debajo de `600 W`. Reanuda al exportar con margen (`< -1200 W`, o FV `> 1900 W` con exportación `< -800 W`), respetando 20 minutos de enfriamiento para evitar arranques y paradas constantes.
+- **Reinicio de límite al desenchufar:** Regla opcional en Home Assistant que devuelve el límite del coche al `50%` 15 segundos después de desenchufar (aún dentro del alcance BLE) si no hay ningún plan activo.
 - **Festivos y tarifas de España:** Por defecto usa periodos 2.0TD (`P1`/`P2`/`P3`), festivos nacionales fijos y Viernes Santo. Si estás en otro país, ajusta `isSpanishHoliday()` y `daytimeGridRate()` en `src/bms.go`.
 - **Protección contra sesiones abiertas huérfanas:** El Live Pane ignora cualquier fila de `charging_processes` con `end_date IS NULL` si ya existe una sesión posterior o si no hay datos en los últimos 30 minutos.
+- **Asesor semanal (opcional):** Un cron ligero los domingos revisa la eficiencia AC real, el consumo base y la diferencia entre coste estimado y real (empieza 3 semanas en modo `suggest` antes de pasar a ajustes acotados `auto_safe`).
 
 ## Comprobación rápida
 

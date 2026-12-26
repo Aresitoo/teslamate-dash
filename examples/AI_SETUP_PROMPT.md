@@ -30,10 +30,11 @@ Follow these steps and ask me for confirmation before editing any files, contain
    `examples/scripts/update_teslamate_economics.example.py` to my entities, and propose cron entries
    (every 5 min for solar.json, hourly for economics.json).
 8. Adapt `examples/home-assistant/automations.example.yaml` with my confirmed entity IDs and propose
-   adding it to Home Assistant. Make sure the pause/resume guard uses true grid import (adding EV
-   power if my grid clamp excludes the EV breaker), checks `pause_session == 'off'` and
-   `charge_power > 50 W` instead of trusting a sticky charging binary sensor, and keeps a 20-minute
-   cooldown to avoid relay flapping.
+   adding it to Home Assistant. Make sure the automation includes:
+   - True grid import (adding EV power if my grid clamp excludes the EV breaker), checking `pause_session == 'off'` and `charge_power > 50 W` instead of trusting a sticky charging binary sensor, and a 20-minute cooldown to avoid relay flapping.
+   - Dynamic solar window in `src/bms.go` (`latDeg`/`lonDeg` set to my location for `sunrise + 2.5h` to `sunset - 30m`).
+   - Early solar kickoff on the planned day if export `< -1200 W` (or PV `> 1900 W` and export `< -800 W`) holds for 5 minutes.
+   - Auto-rollover (`+1 day`) when an Auto partial plan reaches sunset below `target_soc - 1.5`, plus optional departure limit reset (`50%` 15s after unplugging when no plan is active).
 9. Optional: if I give you a Telegram bot token, chat ID, and topic ID, wire lifecycle notifications
    (Planned, Started, Paused, Resumed, Completed, Cancelled) with deep links to
    `/?view=charge` and `/?view=charge&pane=session`.

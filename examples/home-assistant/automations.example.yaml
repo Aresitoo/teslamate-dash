@@ -87,3 +87,27 @@
             - service: switch.turn_off
               target:
                 entity_id: switch.<REPLACE_EVSE_PAUSE_SESSION>
+
+# Optional: reset car charge limit back to 50% when unplugging with no active plan
+- id: teslamate_bms_departure_limit_reset
+  alias: "TeslaMate Departure Charge Limit Reset"
+  mode: single
+  trigger:
+    - platform: state
+      entity_id: binary_sensor.<REPLACE_EVSE_CONNECTED>
+      from: "on"
+      to: "off"
+      for:
+        seconds: 15
+  condition:
+    - condition: state
+      entity_id: input_boolean.<REPLACE_BMS_SCHEDULE_ACTIVE>
+      state: "off"
+    - condition: template
+      value_template: "{{ states('number.<REPLACE_CAR_CHARGE_LIMIT>') | float(0) > 50 }}"
+  action:
+    - service: number.set_value
+      target:
+        entity_id: number.<REPLACE_CAR_CHARGE_LIMIT>
+      data:
+        value: 50
