@@ -750,10 +750,15 @@ func buildBmsCalibration(facts BmsDbFacts, cfg BmsConfig, solar SolarData, sched
 				score += 35.0
 			}
 			if targetSoC < 100 {
-				// For partial top-ups, compare each day on its own remaining solar
+				// For partial top-ups, cap usable solar at what this charge actually needs
+				// so remaining sun today isn't penalized against a full day tomorrow.
 				daySol := d.SolcastKwh
 				if i == 0 {
 					daySol = math.Max(0, d.SolcastKwh-d.ActualKwh)
+				}
+				needWall := math.Max(0, (float64(targetSoC)-float64(facts.CurrentSoC))/100.0*packKwh/acEff)
+				if needWall > 0 && daySol > needWall {
+					daySol = needWall
 				}
 				score += daySol * 1.4
 			} else {
