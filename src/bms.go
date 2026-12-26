@@ -749,9 +749,18 @@ func buildBmsCalibration(facts BmsDbFacts, cfg BmsConfig, solar SolarData, sched
 			if d.IsWeekend || isSpanishHoliday(dTime) {
 				score += 35.0
 			}
-			score += d.SolcastKwh * 1.4
-			if i > 0 {
-				score += days[i-1].SolcastKwh * 1.1
+			if targetSoC < 100 {
+				// For partial top-ups, compare each day on its own remaining solar
+				daySol := d.SolcastKwh
+				if i == 0 {
+					daySol = math.Max(0, d.SolcastKwh-d.ActualKwh)
+				}
+				score += daySol * 1.4
+			} else {
+				score += d.SolcastKwh * 1.4
+				if i > 0 {
+					score += days[i-1].SolcastKwh * 1.1
+				}
 			}
 			score += math.Min(30.0, driveKm*0.6)
 			if targetSoC >= 100 {
